@@ -1,0 +1,19 @@
+{
+  "name": "twiggy-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "npm run build --workspace=twiggy-frontend && npm run dev --workspace=twiggy-backend",
+    "build": "npm run build --workspace=twiggy-frontend && npm run build --workspace=twiggy-backend",
+    "start": "npm run start --workspace=twiggy-backend",
+    "lint": "npm run lint --workspace=twiggy-frontend && npm run lint --workspace=twiggy-backend",
+    "eval": "npm run eval --workspace=twiggy-backend",
+    "db:push": "npm run db:push --workspace=twiggy-backend",
+    "db:seed": "npm run db:seed --workspace=twiggy-backend"
+  }
+}

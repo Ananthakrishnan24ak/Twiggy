@@ -7,10 +7,13 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
+    "lint": "tsc --noEmit",
     "db:push": "drizzle-kit push",
-    "db:seed": "tsx src/db/seed.ts"
+    "db:seed": "tsx src/db/seed.ts",
+    "eval": "tsx src/evals/run_evals.ts"
   },
   "dependencies": {
+    "@google/genai": "^2.4.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",

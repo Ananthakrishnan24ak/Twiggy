@@ -1,0 +1,7 @@
+{
+  "name": "Twiggy",
+  "description": "Food delivery platform, remote MCP server, and Genie ordering agent with diet, allergen, and confirmation guardrails.",
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -60,6 +60,55 @@ orderRouter.get("/orders/:id", async (req, res, next) => {
   }
 });
 
+orderRouter.get("/orders/:id/stream", async (req, res) => {
+  const orderId = String(req.params.id);
+  res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+  res.flushHeaders?.();
+
+  let closed = false;
+  let lastStatus = "";
+  let timer: NodeJS.Timeout | undefined;
+
+  const cleanup = () => {
+    closed = true;
+    if (timer) clearInterval(timer);
+    if (!res.writableEnded) res.end();
+  };
+
+  req.on("close", cleanup);
+
+  const pushUpdate = async () => {
+    if (closed) return;
+    try {
+      const order = await trackOrder(req.user!, orderId);
+      if (order.status !== lastStatus) {
+        lastStatus = order.status;
+        res.write(`data: ${JSON.stringify(order)}\n\n`);
+      }
+      if (order.status === "DELIVERED" || order.status === "CANCELLED") {
+        cleanup();
+      }
+    } catch (err) {
+      res.write(
+        `event: error\ndata: ${JSON.stringify({
+          message: err instanceof Error ? err.message : "Order stream error.",
+        })}\n\n`
+      );
+      cleanup();
+    }
+  };
+
+  await pushUpdate();
+  if (!closed) {
+    timer = setInterval(() => {
+      void pushUpdate();
+    }, 3000);
+  }
+});
+
 orderRouter.post("/orders/:id/cancel", async (req, res, next) => {
   try {
     const order = await cancelOrder(req.user!, String(req.params.id));
