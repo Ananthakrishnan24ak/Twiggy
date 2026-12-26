@@ -69,7 +69,7 @@ orderRouter.get("/orders/:id/stream", async (req, res) => {
   res.flushHeaders?.();
 
   let closed = false;
-  let lastStatus = "";
+  let lastSnapshotKey = "";
   let timer: NodeJS.Timeout | undefined;
 
   const cleanup = () => {
@@ -84,8 +84,10 @@ orderRouter.get("/orders/:id/stream", async (req, res) => {
     if (closed) return;
     try {
       const order = await trackOrder(req.user!, orderId);
-      if (order.status !== lastStatus) {
-        lastStatus = order.status;
+      const progressStep = Math.round((order.tracking?.progress ?? 0) * 40);
+      const snapshotKey = `${order.status}|${order.tracking?.trafficLevel ?? "CLEAR"}|${progressStep}`;
+      if (snapshotKey !== lastSnapshotKey) {
+        lastSnapshotKey = snapshotKey;
         res.write(`data: ${JSON.stringify(order)}\n\n`);
       }
       if (order.status === "DELIVERED" || order.status === "CANCELLED") {
@@ -105,7 +107,7 @@ orderRouter.get("/orders/:id/stream", async (req, res) => {
   if (!closed) {
     timer = setInterval(() => {
       void pushUpdate();
-    }, 3000);
+    }, 2500);
   }
 });
 

@@ -19,6 +19,15 @@ export function App() {
   const [cart, setCart] = useState<CartView | null>(null);
   const [latestOrder, setLatestOrder] = useState<OrderRecord | null>(null);
   const [showProfile, setShowProfile] = useState(false);
+  const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+
+  useEffect(() => {
+    const onQuotaExceeded = () => setMapsQuotaExceeded(true);
+    window.addEventListener("gmp-quota-exceeded", onQuotaExceeded);
+    return () => {
+      window.removeEventListener("gmp-quota-exceeded", onQuotaExceeded);
+    };
+  }, []);
 
   useEffect(() => {
     if (!token) {
@@ -53,6 +62,22 @@ export function App() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#FAFAF8] text-[#1A1A18]">
+      {mapsQuotaExceeded && (
+        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+          <span>
+            Google Maps Platform quota reached. If you are the app owner, visit{" "}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold text-amber-950 hover:text-amber-800"
+            >
+              maps developer site
+            </a>{" "}
+            for instructions to update your account.
+          </span>
+        </div>
+      )}
       {/* Strict 3-zone top bar contract */}
       <header className="sticky top-0 z-30 border-b border-[#1A1A18]/8 bg-[#FAFAF8]/95 backdrop-blur-sm">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-8 px-4 sm:px-6">
@@ -70,7 +95,6 @@ export function App() {
                 ["genie", "Genie"],
                 ["explore", "Explore"],
                 ["orders", "Orders"],
-                ["mcp", "MCP"],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -153,6 +177,23 @@ export function App() {
           </div>
         )}
       </main>
+
+      <footer className="border-t border-[#1A1A18]/8 bg-[#FAFAF8]">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 text-xs text-[#73736D] sm:px-6">
+          <span>Twiggy · Safe food ordering across 6 Indian cities</span>
+          {user && (
+            <button
+              type="button"
+              onClick={() => setTab("mcp")}
+              className={`hover:text-[#1A1A18] transition-colors whitespace-nowrap shrink-0 ${
+                tab === "mcp" ? "font-medium text-[#1A1A18] underline" : ""
+              }`}
+            >
+              Developer &amp; MCP Access
+            </button>
+          )}
+        </div>
+      </footer>
 
       {showProfile && token && user && (
         <ProfilePanel

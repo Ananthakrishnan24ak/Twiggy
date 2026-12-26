@@ -131,6 +131,23 @@ export interface OrderPreview {
   warnings: string[];
 }
 
+export type TrafficLevel = "CLEAR" | "MODERATE" | "HEAVY";
+
+export interface LatLngPoint {
+  lat: number;
+  lng: number;
+}
+
+export interface OrderTracking {
+  progress: number;
+  riderLocation: LatLngPoint;
+  trafficLevel: TrafficLevel;
+  trafficDelayMinutes: number;
+  trafficMessage: string;
+  adjustedEtaMinutes: number;
+  phaseLabel: string;
+}
+
 export interface OrderRecord {
   id: string;
   restaurantId: string;
@@ -140,6 +157,9 @@ export interface OrderRecord {
   totalAmount: number;
   etaMinutes: number;
   deliveryAddress: string;
+  restaurantLocation?: LatLngPoint;
+  deliveryLocation?: LatLngPoint;
+  tracking?: OrderTracking;
   canCancel?: boolean;
   createdAt: string;
   cancelledAt: string | null;

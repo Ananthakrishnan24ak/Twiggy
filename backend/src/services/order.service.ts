@@ -10,6 +10,7 @@ import {
   type OrderStatus,
 } from "../db/schema.js";
 import type { PublicUser } from "../lib/auth.js";
+import { resolveCityCenter } from "../lib/cities.js";
 import { AppError } from "../lib/errors.js";
 import {
   checkDishSafety,
@@ -105,6 +106,171 @@ export function computeSimulatedStatus(
   if (elapsedSeconds < 75) return "PREPARING";
   if (elapsedSeconds < 120) return "OUT_FOR_DELIVERY";
   return "DELIVERED";
+}
+
+export type TrafficLevel = "CLEAR" | "MODERATE" | "HEAVY";
+
+export interface LatLngPoint {
+  lat: number;
+  lng: number;
+}
+
+export interface OrderTracking {
+  progress: number;
+  riderLocation: LatLngPoint;
+  trafficLevel: TrafficLevel;
+  trafficDelayMinutes: number;
+  trafficMessage: string;
+  adjustedEtaMinutes: number;
+  phaseLabel: string;
+}
+
+function hashOrderId(orderId: string): number {
+  let hash = 0;
+  for (let i = 0; i < orderId.length; i += 1) {
+    hash = (hash * 31 + orderId.charCodeAt(i)) % 100000;
+  }
+  return hash;
+}
+
+function resolveDeliveryCoords(
+  user: PublicUser,
+  restaurantCity: string,
+  restaurantCoords: LatLngPoint
+): LatLngPoint {
+  const cityCenter = resolveCityCenter(restaurantCity);
+  const rawLat =
+    user.city.toLowerCase() === restaurantCity.toLowerCase()
+      ? user.lat
+      : (cityCenter?.lat ?? restaurantCoords.lat);
+  const rawLng =
+    user.city.toLowerCase() === restaurantCity.toLowerCase()
+      ? user.lng
+      : (cityCenter?.lng ?? restaurantCoords.lng);
+
+  // Ensure origin and destination are distinguishable on the map if identical.
+  const samePoint =
+    Math.abs(rawLat - restaurantCoords.lat) < 0.0008 &&
+    Math.abs(rawLng - restaurantCoords.lng) < 0.0008;
+
+  if (samePoint) {
+    return {
+      lat: Number((restaurantCoords.lat + 0.014).toFixed(6)),
+      lng: Number((restaurantCoords.lng + 0.011).toFixed(6)),
+    };
+  }
+
+  return { lat: Number(rawLat.toFixed(6)), lng: Number(rawLng.toFixed(6)) };
+}
+
+function computeOrderTracking(
+  orderId: string,
+  status: OrderStatus,
+  createdAt: Date,
+  etaMinutes: number,
+  restaurantLocation: LatLngPoint,
+  deliveryLocation: LatLngPoint
+): OrderTracking {
+  const elapsedSeconds = Math.max(0, (Date.now() - createdAt.getTime()) / 1000);
+
+  if (status === "CANCELLED") {
+    return {
+      progress: 0,
+      riderLocation: restaurantLocation,
+      trafficLevel: "CLEAR",
+      trafficDelayMinutes: 0,
+      trafficMessage: "Order was cancelled before dispatch.",
+      adjustedEtaMinutes: etaMinutes,
+      phaseLabel: "Order cancelled",
+    };
+  }
+
+  if (status === "DELIVERED") {
+    return {
+      progress: 1,
+      riderLocation: deliveryLocation,
+      trafficLevel: "CLEAR",
+      trafficDelayMinutes: 0,
+      trafficMessage: "Delivered to your address.",
+      adjustedEtaMinutes: 0,
+      phaseLabel: "Delivered to your doorstep",
+    };
+  }
+
+  if (status !== "OUT_FOR_DELIVERY") {
+    const phaseLabel =
+      status === "PLACED"
+        ? "Waiting for restaurant confirmation"
+        : status === "ACCEPTED"
+          ? "Rider assigned near the restaurant"
+          : "Preparing your meal · Waiting for pickup";
+
+    return {
+      progress: 0,
+      riderLocation: restaurantLocation,
+      trafficLevel: "CLEAR",
+      trafficDelayMinutes: 0,
+      trafficMessage: "Rider will depart once the kitchen finishes packing.",
+      adjustedEtaMinutes: etaMinutes,
+      phaseLabel,
+    };
+  }
+
+  const rawProgress = Math.min(1, Math.max(0, (elapsedSeconds - 75) / 45));
+  const hash = hashOrderId(orderId);
+  const moderateStart = 0.16 + (hash % 10) * 0.01;
+  const heavyStart = moderateStart + 0.2;
+  const heavyEnd = heavyStart + 0.24;
+
+  let trafficLevel: TrafficLevel = "CLEAR";
+  let trafficDelayMinutes = 0;
+  let trafficMessage = "Roads look clear along the delivery route.";
+  let phaseLabel = "On the way to your address";
+
+  if (rawProgress >= heavyStart && rawProgress < heavyEnd) {
+    trafficLevel = "HEAVY";
+    trafficDelayMinutes = 8;
+    trafficMessage =
+      "Heavy traffic on the route — delivery partner is slowed down (+8 min).";
+    phaseLabel = "In heavy traffic · Rider slowed";
+  } else if (rawProgress >= moderateStart && rawProgress < heavyStart) {
+    trafficLevel = "MODERATE";
+    trafficDelayMinutes = 4;
+    trafficMessage =
+      "Moderate traffic near the next junction (+4 min estimated delay).";
+    phaseLabel = "Moderate traffic ahead";
+  }
+
+  const remainingFraction = Math.max(0.05, 1 - rawProgress);
+  const adjustedEtaMinutes =
+    Math.max(1, Math.round(etaMinutes * remainingFraction * 0.45)) +
+    trafficDelayMinutes;
+
+  // Interpolate smoothly along straight baseline; the map snaps to real road polyline points when available.
+  const riderLocation: LatLngPoint = {
+    lat: Number(
+      (
+        restaurantLocation.lat +
+        (deliveryLocation.lat - restaurantLocation.lat) * rawProgress
+      ).toFixed(6)
+    ),
+    lng: Number(
+      (
+        restaurantLocation.lng +
+        (deliveryLocation.lng - restaurantLocation.lng) * rawProgress
+      ).toFixed(6)
+    ),
+  };
+
+  return {
+    progress: Number(rawProgress.toFixed(3)),
+    riderLocation,
+    trafficLevel,
+    trafficDelayMinutes,
+    trafficMessage,
+    adjustedEtaMinutes,
+    phaseLabel,
+  };
 }
 
 export async function previewOrder(user: PublicUser) {
@@ -304,6 +470,9 @@ export async function listOrders(user: PublicUser) {
     .select({
       order: orders,
       restaurantName: restaurants.name,
+      restaurantCity: restaurants.city,
+      restaurantLat: restaurants.lat,
+      restaurantLng: restaurants.lng,
     })
     .from(orders)
     .innerJoin(restaurants, eq(orders.restaurantId, restaurants.id))
@@ -318,6 +487,24 @@ export async function listOrders(user: PublicUser) {
       .from(orderItems)
       .where(eq(orderItems.orderId, row.order.id));
 
+    const restaurantLocation = {
+      lat: row.restaurantLat,
+      lng: row.restaurantLng,
+    };
+    const deliveryLocation = resolveDeliveryCoords(
+      user,
+      row.restaurantCity,
+      restaurantLocation
+    );
+    const tracking = computeOrderTracking(
+      row.order.id,
+      status,
+      row.order.createdAt,
+      row.order.etaMinutes,
+      restaurantLocation,
+      deliveryLocation
+    );
+
     results.push({
       id: row.order.id,
       restaurantId: row.order.restaurantId,
@@ -326,6 +513,9 @@ export async function listOrders(user: PublicUser) {
       totalAmount: row.order.totalAmount,
       etaMinutes: row.order.etaMinutes,
       deliveryAddress: row.order.deliveryAddress,
+      restaurantLocation,
+      deliveryLocation,
+      tracking,
       createdAt: row.order.createdAt.toISOString(),
       cancelledAt: row.order.cancelledAt?.toISOString() ?? null,
       items: items.map((i) => ({
@@ -346,6 +536,9 @@ export async function trackOrder(user: PublicUser, orderId: string) {
     .select({
       order: orders,
       restaurantName: restaurants.name,
+      restaurantCity: restaurants.city,
+      restaurantLat: restaurants.lat,
+      restaurantLng: restaurants.lng,
     })
     .from(orders)
     .innerJoin(restaurants, eq(orders.restaurantId, restaurants.id))
@@ -373,6 +566,24 @@ export async function trackOrder(user: PublicUser, orderId: string) {
     Math.floor((Date.now() - row.order.createdAt.getTime()) / 1000)
   );
 
+  const restaurantLocation = {
+    lat: row.restaurantLat,
+    lng: row.restaurantLng,
+  };
+  const deliveryLocation = resolveDeliveryCoords(
+    user,
+    row.restaurantCity,
+    restaurantLocation
+  );
+  const tracking = computeOrderTracking(
+    row.order.id,
+    status,
+    row.order.createdAt,
+    row.order.etaMinutes,
+    restaurantLocation,
+    deliveryLocation
+  );
+
   return {
     id: row.order.id,
     restaurantId: row.order.restaurantId,
@@ -382,6 +593,9 @@ export async function trackOrder(user: PublicUser, orderId: string) {
     totalAmount: row.order.totalAmount,
     etaMinutes: row.order.etaMinutes,
     deliveryAddress: row.order.deliveryAddress,
+    restaurantLocation,
+    deliveryLocation,
+    tracking,
     canCancel: status === "PLACED" || status === "ACCEPTED",
     createdAt: row.order.createdAt.toISOString(),
     cancelledAt: row.order.cancelledAt?.toISOString() ?? null,
