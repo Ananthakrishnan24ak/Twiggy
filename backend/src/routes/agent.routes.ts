@@ -11,6 +11,7 @@ const chatSchema = z.object({
   message: z.string().min(1).max(2000),
   sessionId: z.string().min(1).max(128).optional(),
   localHour: z.number().int().min(0).max(23).optional(),
+  autopilot: z.boolean().optional().default(false),
 });
 
 // Public metadata describing the MCP server and its 8 tools.
@@ -56,6 +57,7 @@ agentRouter.post("/agent/chat", requireAuth, async (req, res) => {
       sessionId,
       message: parsed.message.trim(),
       localHour: parsed.localHour,
+      autopilot: parsed.autopilot,
       onEvent: sendEvent,
     });
   } catch (err) {

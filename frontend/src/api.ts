@@ -7,6 +7,7 @@ import type {
   OrderRecord,
   PaymentMethod,
   RestaurantSummary,
+  SuggestionsResponse,
   ToolTrace,
   UserProfile,
   WalletSummary,
@@ -143,6 +144,13 @@ export const api = {
       token
     ),
 
+  getSuggestions: (token: string, localHour: number, limit = 4) =>
+    request<SuggestionsResponse>(
+      `/api/suggestions?local_hour=${encodeURIComponent(String(localHour))}&limit=${encodeURIComponent(String(limit))}`,
+      {},
+      token
+    ),
+
   viewCart: (token: string) => request<CartView>("/api/cart", {}, token),
 
   addToCart: (token: string, dishId: string, quantity = 1) =>
@@ -199,6 +207,23 @@ export const api = {
               }
             : undefined,
         }),
+      },
+      token
+    ),
+
+  placeAutopilotOrder: (
+    token: string,
+    payload: {
+      dishId: string;
+      quantity?: number;
+      paymentMethod?: PaymentMethod;
+    }
+  ) =>
+    request<OrderRecord>(
+      "/api/orders/autopilot",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
       },
       token
     ),
@@ -261,7 +286,12 @@ export type AgentSSEEvent =
 
 export async function streamGenieChat(
   token: string,
-  payload: { message: string; sessionId: string; localHour?: number },
+  payload: {
+    message: string;
+    sessionId: string;
+    localHour?: number;
+    autopilot?: boolean;
+  },
   onEvent: (event: AgentSSEEvent) => void,
   signal?: AbortSignal
 ): Promise<void> {

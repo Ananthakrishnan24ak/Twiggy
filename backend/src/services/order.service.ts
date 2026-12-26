@@ -17,10 +17,16 @@ import {
   checkDishSafety,
   HIGH_VALUE_ORDER_THRESHOLD,
 } from "../lib/guardrails.js";
-import { viewCart, type CartView } from "./cart.service.js";
+import {
+  addToCart,
+  clearCart,
+  viewCart,
+  type CartView,
+} from "./cart.service.js";
 import {
   chargeWalletTx,
   formatFundingSource,
+  getWalletSummary,
   refundWalletTx,
   validateCardLast4,
   validateUpiId,
@@ -720,4 +726,39 @@ export async function cancelOrder(user: PublicUser, orderId: string) {
   });
 
   return trackOrder(user, row.order.id);
+}
+
+export async function placeAutopilotOrder(
+  user: PublicUser,
+  options: {
+    dishId: string;
+    quantity?: number;
+    paymentMethod?: PaymentMethod;
+  }
+) {
+  const quantity = options.quantity ?? 1;
+  // Clear any existing cart items from another restaurant so one-tap/autopilot ordering stays seamless.
+  await clearCart(user);
+  await addToCart(user, options.dishId, quantity);
+  const preview = await previewOrder(user);
+
+  if (preview.requiresHighValueConfirm) {
+    throw new AppError(
+      409,
+      "HIGH_VALUE_CONFIRMATION_REQUIRED",
+      `Orders above ₹${HIGH_VALUE_ORDER_THRESHOLD} require manual confirmation before placing.`,
+      {
+        totalAmount: preview.totalAmount,
+        threshold: HIGH_VALUE_ORDER_THRESHOLD,
+      }
+    );
+  }
+
+  let method: PaymentMethod = options.paymentMethod ?? "UPI";
+  if (!options.paymentMethod) {
+    const wallet = await getWalletSummary(user.id);
+    method = wallet.balance >= preview.totalAmount ? "WALLET" : "UPI";
+  }
+
+  return placeOrder(user, preview.confirmationId, false, { method });
 }

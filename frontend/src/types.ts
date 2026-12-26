@@ -250,3 +250,30 @@ export const COMMON_ALLERGENS = [
   "sesame",
   "fish",
 ] as const;
+
+export interface DishSuggestion {
+  dishId: string;
+  name: string;
+  restaurantId: string;
+  restaurantName: string;
+  cuisine: string;
+  price: number;
+  prepMinutes: number;
+  etaMinutes: number;
+  distanceKm: number;
+  rating: number;
+  restaurantRating: number;
+  vegType: "veg" | "egg" | "nonveg";
+  jainFriendly: boolean;
+  spiceLevel: number;
+  allergens: string[];
+  openHours: string;
+}
+
+export interface SuggestionsResponse {
+  period: "breakfast" | "lunch" | "evening_snack" | "dinner" | "late_night";
+  label: string;
+  heading: string;
+  hour: number;
+  suggestions: DishSuggestion[];
+}

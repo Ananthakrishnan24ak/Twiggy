@@ -197,8 +197,13 @@ export function App() {
                   <GenieChat
                     token={token}
                     user={user}
+                    walletBalance={wallet.balance}
                     onCartUpdated={setCart}
-                    onOrderUpdated={(order) => setLatestOrder(order)}
+                    onOrderUpdated={(order) => {
+                      setLatestOrder(order);
+                      refreshWallet(token);
+                    }}
+                    onOrderPlaced={handleOrderPlaced}
                   />
                 </div>
               )}

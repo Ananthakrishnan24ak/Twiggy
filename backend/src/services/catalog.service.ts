@@ -316,3 +316,286 @@ export async function getMenu(
     dishes: menuItems,
   };
 }
+
+export interface DishSuggestion {
+  dishId: string;
+  name: string;
+  restaurantId: string;
+  restaurantName: string;
+  cuisine: string;
+  price: number;
+  prepMinutes: number;
+  etaMinutes: number;
+  distanceKm: number;
+  rating: number;
+  restaurantRating: number;
+  vegType: "veg" | "egg" | "nonveg";
+  jainFriendly: boolean;
+  spiceLevel: number;
+  allergens: string[];
+  openHours: string;
+}
+
+export interface SuggestionsResponse {
+  period: "breakfast" | "lunch" | "evening_snack" | "dinner" | "late_night";
+  label: string;
+  heading: string;
+  hour: number;
+  suggestions: DishSuggestion[];
+}
+
+function getMealPeriodMeta(localHour?: number): {
+  period: SuggestionsResponse["period"];
+  label: string;
+  heading: string;
+  hour: number;
+  keywords: string[];
+} {
+  const istFormatted = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    hour12: false,
+  }).format(new Date());
+  const istHour = Number.parseInt(istFormatted, 10);
+  const hour =
+    typeof localHour === "number" && Number.isFinite(localHour)
+      ? ((Math.floor(localHour) % 24) + 24) % 24
+      : Number.isFinite(istHour)
+        ? istHour % 24
+        : 12;
+
+  if (hour >= 5 && hour < 11) {
+    return {
+      period: "breakfast",
+      label: "Breakfast suggestions",
+      heading: "Good morning! Ready for breakfast?",
+      hour,
+      keywords: [
+        "idli",
+        "dosa",
+        "pongal",
+        "upma",
+        "poha",
+        "paratha",
+        "uthappam",
+        "vada",
+        "omelette",
+        "egg",
+        "breakfast",
+        "chai",
+        "coffee",
+        "toast",
+        "pancake",
+        "appam",
+      ],
+    };
+  }
+  if (hour >= 11 && hour < 16) {
+    return {
+      period: "lunch",
+      label: "Lunch suggestions",
+      heading: "Good afternoon! What's for lunch?",
+      hour,
+      keywords: [
+        "biryani",
+        "thali",
+        "meal",
+        "pulao",
+        "rice",
+        "curry",
+        "dal",
+        "bowl",
+        "roti",
+        "naan",
+        "paneer",
+        "masala",
+        "sambar",
+        "rajma",
+      ],
+    };
+  }
+  if (hour >= 16 && hour < 19) {
+    return {
+      period: "evening_snack",
+      label: "Evening snack suggestions",
+      heading: "Good evening! Craving a snack?",
+      hour,
+      keywords: [
+        "chaat",
+        "samosa",
+        "pakoda",
+        "pakora",
+        "roll",
+        "momo",
+        "puff",
+        "cutlet",
+        "bajji",
+        "bonda",
+        "vada",
+        "sandwich",
+        "burger",
+        "fries",
+        "starter",
+        "tikka",
+        "chai",
+        "coffee",
+        "tea",
+      ],
+    };
+  }
+  if (hour >= 19 && hour < 23) {
+    return {
+      period: "dinner",
+      label: "Dinner suggestions",
+      heading: "Good evening! Ready for dinner?",
+      hour,
+      keywords: [
+        "biryani",
+        "curry",
+        "masala",
+        "kebab",
+        "tikka",
+        "butter",
+        "korma",
+        "naan",
+        "roti",
+        "pulao",
+        "noodle",
+        "pasta",
+        "combo",
+        "thali",
+        "tandoori",
+      ],
+    };
+  }
+  return {
+    period: "late_night",
+    label: "Late-night suggestions",
+    heading: "Late-night cravings? Genie's got you.",
+    hour,
+    keywords: [
+      "biryani",
+      "roll",
+      "noodle",
+      "fried rice",
+      "burger",
+      "wrap",
+      "sandwich",
+      "kebab",
+      "pizza",
+      "paratha",
+      "dosa",
+      "momos",
+    ],
+  };
+}
+
+export async function getTimeBasedSuggestions(
+  user: PublicUser,
+  localHour?: number,
+  limit = 4
+): Promise<SuggestionsResponse> {
+  const meta = getMealPeriodMeta(localHour);
+  const cityCenter = resolveCityCenter(user.city);
+  const targetCity = (cityCenter?.name ?? user.city).toLowerCase();
+
+  let restRows = await db.select().from(restaurants);
+  restRows = restRows.filter(
+    (r) => r.city.toLowerCase() === targetCity && r.isOpen
+  );
+
+  if (restRows.length === 0) {
+    return {
+      period: meta.period,
+      label: meta.label,
+      heading: meta.heading,
+      hour: meta.hour,
+      suggestions: [],
+    };
+  }
+
+  const restMap = new Map(restRows.map((r) => [r.id, r]));
+  const dishRows = await db
+    .select()
+    .from(dishes)
+    .where(inArray(dishes.restaurantId, [...restMap.keys()]));
+
+  const scored: { score: number; withinBudget: boolean; item: DishSuggestion }[] =
+    [];
+
+  for (const d of dishRows) {
+    const r = restMap.get(d.restaurantId);
+    if (!r) continue;
+    const safety = checkDishSafety(
+      { diet: user.diet, allergens: user.allergens },
+      d
+    );
+    if (!safety.allowed) continue;
+
+    const lowerName = d.name.toLowerCase();
+    const lowerCuisine = r.cuisine.toLowerCase();
+    const keywordMatch = meta.keywords.some(
+      (kw) => lowerName.includes(kw) || lowerCuisine.includes(kw)
+    );
+    const withinBudget = d.price <= user.budget;
+
+    const distanceKm = haversineDistanceKm(user.lat, user.lng, r.lat, r.lng);
+    const etaMinutes = computeEtaMinutes(d.prepMinutes, distanceKm);
+
+    let score = d.rating * 10 + r.rating * 4;
+    if (keywordMatch) score += 25;
+    if (withinBudget) score += 15;
+    if (etaMinutes <= 35) score += 5;
+
+    scored.push({
+      score,
+      withinBudget,
+      item: {
+        dishId: d.id,
+        name: d.name,
+        restaurantId: r.id,
+        restaurantName: r.name,
+        cuisine: r.cuisine,
+        price: d.price,
+        prepMinutes: d.prepMinutes,
+        etaMinutes,
+        distanceKm,
+        rating: d.rating,
+        restaurantRating: r.rating,
+        vegType: d.vegType,
+        jainFriendly: d.jainFriendly,
+        spiceLevel: d.spiceLevel,
+        allergens: d.allergens,
+        openHours: r.openHours,
+      },
+    });
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+
+  // Pick diverse restaurants first so suggestions feel curated.
+  const picked: DishSuggestion[] = [];
+  const usedRestaurants = new Set<string>();
+
+  for (const candidate of scored) {
+    if (picked.length >= limit) break;
+    if (usedRestaurants.has(candidate.item.restaurantId)) continue;
+    picked.push(candidate.item);
+    usedRestaurants.add(candidate.item.restaurantId);
+  }
+  if (picked.length < limit) {
+    for (const candidate of scored) {
+      if (picked.length >= limit) break;
+      if (picked.some((p) => p.dishId === candidate.item.dishId)) continue;
+      picked.push(candidate.item);
+    }
+  }
+
+  return {
+    period: meta.period,
+    label: meta.label,
+    heading: meta.heading,
+    hour: meta.hour,
+    suggestions: picked,
+  };
+}

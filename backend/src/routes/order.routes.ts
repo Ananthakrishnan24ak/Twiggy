@@ -4,6 +4,7 @@ import { requireAuth } from "../lib/auth.js";
 import {
   cancelOrder,
   listOrders,
+  placeAutopilotOrder,
   placeOrder,
   previewOrder,
   trackOrder,
@@ -53,6 +54,22 @@ orderRouter.post("/orders", async (req, res, next) => {
         cardBrand: parsed.paymentDetails?.cardBrand,
       }
     );
+    res.status(201).json(order);
+  } catch (err) {
+    next(err);
+  }
+});
+
+const autopilotOrderSchema = z.object({
+  dishId: z.string().min(1),
+  quantity: z.number().int().min(1).max(10).optional().default(1),
+  paymentMethod: z.enum(["WALLET", "UPI", "CARD"]).optional(),
+});
+
+orderRouter.post("/orders/autopilot", async (req, res, next) => {
+  try {
+    const parsed = autopilotOrderSchema.parse(req.body);
+    const order = await placeAutopilotOrder(req.user!, parsed);
     res.status(201).json(order);
   } catch (err) {
     next(err);

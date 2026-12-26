@@ -1,7 +1,11 @@
 import { Router } from "express";
 import { z } from "zod";
-import { optionalAuth } from "../lib/auth.js";
-import { getMenu, searchRestaurants } from "../services/catalog.service.js";
+import { optionalAuth, requireAuth } from "../lib/auth.js";
+import {
+  getMenu,
+  getTimeBasedSuggestions,
+  searchRestaurants,
+} from "../services/catalog.service.js";
 
 export const catalogRouter = Router();
 
@@ -72,3 +76,22 @@ catalogRouter.get(
     }
   }
 );
+
+const suggestionsQuerySchema = z.object({
+  local_hour: z.coerce.number().int().min(0).max(23).optional(),
+  limit: z.coerce.number().int().min(1).max(8).optional().default(4),
+});
+
+catalogRouter.get("/suggestions", requireAuth, async (req, res, next) => {
+  try {
+    const q = suggestionsQuerySchema.parse(req.query);
+    const result = await getTimeBasedSuggestions(
+      req.user!,
+      q.local_hour,
+      q.limit
+    );
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
