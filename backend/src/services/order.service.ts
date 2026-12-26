@@ -8,6 +8,7 @@ import {
   orders,
   restaurants,
   type OrderStatus,
+  type PaymentMethod,
 } from "../db/schema.js";
 import type { PublicUser } from "../lib/auth.js";
 import { resolveCityCenter } from "../lib/cities.js";
@@ -17,6 +18,20 @@ import {
   HIGH_VALUE_ORDER_THRESHOLD,
 } from "../lib/guardrails.js";
 import { viewCart, type CartView } from "./cart.service.js";
+import {
+  chargeWalletTx,
+  formatFundingSource,
+  refundWalletTx,
+  validateCardLast4,
+  validateUpiId,
+} from "./wallet.service.js";
+
+export interface OrderPaymentInput {
+  method?: PaymentMethod;
+  upiId?: string;
+  cardLast4?: string;
+  cardBrand?: string;
+}
 
 const CONFIRMATION_TTL_MINUTES = 5;
 const UUID_REGEX =
@@ -326,7 +341,8 @@ export async function previewOrder(user: PublicUser) {
 export async function placeOrder(
   user: PublicUser,
   confirmationId: string,
-  confirmHighValue = false
+  confirmHighValue = false,
+  payment: OrderPaymentInput = {}
 ) {
   const trimmedId = confirmationId.trim();
   if (!UUID_REGEX.test(trimmedId)) {
@@ -335,6 +351,22 @@ export async function placeOrder(
       "INVALID_CONFIRMATION_ID",
       "Invalid confirmationId format. Call preview_order first to get a valid confirmation id."
     );
+  }
+
+  const paymentMethod: PaymentMethod = payment.method ?? "UPI";
+  let paymentLabel = "UPI";
+  if (paymentMethod === "WALLET") {
+    paymentLabel = "Twiggy Wallet";
+  } else if (paymentMethod === "UPI") {
+    const cleanUpi = payment.upiId ? validateUpiId(payment.upiId) : undefined;
+    paymentLabel = formatFundingSource({ method: "UPI", upiId: cleanUpi });
+  } else if (paymentMethod === "CARD") {
+    const cleanLast4 = validateCardLast4(payment.cardLast4);
+    paymentLabel = formatFundingSource({
+      method: "CARD",
+      cardBrand: payment.cardBrand,
+      cardLast4: cleanLast4,
+    });
   }
 
   // Re-load and re-verify cart right before opening the transaction.
@@ -420,6 +452,17 @@ export async function placeOrder(
     }
 
     const orderId = generateOrderId();
+
+    if (paymentMethod === "WALLET") {
+      await chargeWalletTx(
+        tx,
+        user.id,
+        cart.subtotal,
+        orderId,
+        cart.restaurant!.name
+      );
+    }
+
     const [newOrder] = await tx
       .insert(orders)
       .values({
@@ -430,6 +473,9 @@ export async function placeOrder(
         totalAmount: cart.subtotal,
         etaMinutes: ticket.etaMinutes,
         deliveryAddress: user.address,
+        paymentMethod,
+        paymentLabel,
+        paymentStatus: "PAID",
       })
       .returning();
 
@@ -513,6 +559,9 @@ export async function listOrders(user: PublicUser) {
       totalAmount: row.order.totalAmount,
       etaMinutes: row.order.etaMinutes,
       deliveryAddress: row.order.deliveryAddress,
+      paymentMethod: row.order.paymentMethod ?? "UPI",
+      paymentLabel: row.order.paymentLabel ?? "UPI",
+      paymentStatus: row.order.paymentStatus ?? "PAID",
       restaurantLocation,
       deliveryLocation,
       tracking,
@@ -593,6 +642,9 @@ export async function trackOrder(user: PublicUser, orderId: string) {
     totalAmount: row.order.totalAmount,
     etaMinutes: row.order.etaMinutes,
     deliveryAddress: row.order.deliveryAddress,
+    paymentMethod: row.order.paymentMethod ?? "UPI",
+    paymentLabel: row.order.paymentLabel ?? "UPI",
+    paymentStatus: row.order.paymentStatus ?? "PAID",
     restaurantLocation,
     deliveryLocation,
     tracking,
@@ -611,8 +663,12 @@ export async function trackOrder(user: PublicUser, orderId: string) {
 
 export async function cancelOrder(user: PublicUser, orderId: string) {
   const [row] = await db
-    .select()
+    .select({
+      order: orders,
+      restaurantName: restaurants.name,
+    })
     .from(orders)
+    .innerJoin(restaurants, eq(orders.restaurantId, restaurants.id))
     .where(and(eq(orders.id, orderId.trim()), eq(orders.userId, user.id)))
     .limit(1);
 
@@ -624,13 +680,13 @@ export async function cancelOrder(user: PublicUser, orderId: string) {
     );
   }
 
-  const currentStatus = await syncOrderStatusIfChanged(row);
+  const currentStatus = await syncOrderStatusIfChanged(row.order);
 
   if (currentStatus === "CANCELLED") {
     throw new AppError(
       409,
       "ALREADY_CANCELLED",
-      `Order "${row.id}" is already cancelled.`
+      `Order "${row.order.id}" is already cancelled.`
     );
   }
 
@@ -638,14 +694,30 @@ export async function cancelOrder(user: PublicUser, orderId: string) {
     throw new AppError(
       409,
       "CANNOT_CANCEL_ORDER",
-      `Order "${row.id}" cannot be cancelled because it is already "${currentStatus}".`
+      `Order "${row.order.id}" cannot be cancelled because it is already "${currentStatus}".`
     );
   }
 
-  await db
-    .update(orders)
-    .set({ status: "CANCELLED", cancelledAt: new Date() })
-    .where(eq(orders.id, row.id));
+  await db.transaction(async (tx) => {
+    await tx
+      .update(orders)
+      .set({
+        status: "CANCELLED",
+        paymentStatus: "REFUNDED",
+        cancelledAt: new Date(),
+      })
+      .where(eq(orders.id, row.order.id));
 
-  return trackOrder(user, row.id);
+    if (row.order.paymentMethod === "WALLET") {
+      await refundWalletTx(
+        tx,
+        user.id,
+        row.order.totalAmount,
+        row.order.id,
+        row.restaurantName
+      );
+    }
+  });
+
+  return trackOrder(user, row.order.id);
 }

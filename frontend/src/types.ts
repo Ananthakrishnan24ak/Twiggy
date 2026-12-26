@@ -19,7 +19,28 @@ export interface UserProfile {
   diet: DietType;
   allergens: string[];
   budget: number;
+  walletBalance?: number;
   createdAt?: string;
+}
+
+export type PaymentMethod = "WALLET" | "UPI" | "CARD";
+export type PaymentStatus = "PAID" | "REFUNDED";
+export type WalletTxnType = "TOP_UP" | "ORDER_PAYMENT" | "ORDER_REFUND";
+
+export interface WalletTransaction {
+  id: string;
+  type: WalletTxnType;
+  amount: number;
+  balanceAfter: number;
+  source: string;
+  description: string;
+  orderId: string | null;
+  createdAt: string;
+}
+
+export interface WalletSummary {
+  balance: number;
+  transactions: WalletTransaction[];
 }
 
 export interface SampleDish {
@@ -157,6 +178,9 @@ export interface OrderRecord {
   totalAmount: number;
   etaMinutes: number;
   deliveryAddress: string;
+  paymentMethod?: PaymentMethod;
+  paymentLabel?: string;
+  paymentStatus?: PaymentStatus;
   restaurantLocation?: LatLngPoint;
   deliveryLocation?: LatLngPoint;
   tracking?: OrderTracking;

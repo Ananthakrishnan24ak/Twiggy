@@ -17,6 +17,17 @@ orderRouter.use("/orders", requireAuth);
 const placeOrderSchema = z.object({
   confirmationId: z.string().min(1),
   confirmHighValue: z.boolean().optional().default(false),
+  paymentMethod: z.enum(["WALLET", "UPI", "CARD"]).optional().default("UPI"),
+  paymentDetails: z
+    .object({
+      upiId: z.string().max(100).optional(),
+      cardLast4: z
+        .string()
+        .regex(/^\d{4}$/)
+        .optional(),
+      cardBrand: z.string().max(24).optional(),
+    })
+    .optional(),
 });
 
 orderRouter.post("/orders/preview", async (req, res, next) => {
@@ -34,7 +45,13 @@ orderRouter.post("/orders", async (req, res, next) => {
     const order = await placeOrder(
       req.user!,
       parsed.confirmationId,
-      parsed.confirmHighValue
+      parsed.confirmHighValue,
+      {
+        method: parsed.paymentMethod,
+        upiId: parsed.paymentDetails?.upiId,
+        cardLast4: parsed.paymentDetails?.cardLast4,
+        cardBrand: parsed.paymentDetails?.cardBrand,
+      }
     );
     res.status(201).json(order);
   } catch (err) {

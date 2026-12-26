@@ -15,6 +15,7 @@ import { authRouter } from "./routes/auth.routes.js";
 import { catalogRouter } from "./routes/catalog.routes.js";
 import { cartRouter } from "./routes/cart.routes.js";
 import { orderRouter } from "./routes/order.routes.js";
+import { walletRouter } from "./routes/wallet.routes.js";
 import { mcpRouter } from "./routes/mcp.routes.js";
 import { agentRouter } from "./routes/agent.routes.js";
 
@@ -93,6 +94,9 @@ app.use("/api", cartRouter);
 
 // Order preview, place, tracking SSE & cancel routes
 app.use("/api", orderRouter);
+
+// Twiggy Wallet balance & top-up routes
+app.use("/api", walletRouter);
 
 // Genie AI agent streaming chat + MCP tool catalog routes
 app.use("/api", agentRouter);

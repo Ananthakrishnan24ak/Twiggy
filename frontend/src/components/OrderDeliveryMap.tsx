@@ -21,6 +21,7 @@ const ATTRIBUTION_ID = "gmp_mcp_codeassist_v1_aistudio";
 interface OrderDeliveryMapProps {
   order: OrderRecord;
   apiKeyAvailable: boolean;
+  isDark?: boolean;
 }
 
 interface LiveRouteInfo {
@@ -338,6 +339,7 @@ function DeliveryRouteLayer({
 export function OrderDeliveryMap({
   order,
   apiKeyAvailable,
+  isDark = false,
 }: OrderDeliveryMapProps) {
   const [showTraffic, setShowTraffic] = useState(true);
   const [routePath, setRoutePath] = useState<LatLngPoint[]>([]);
@@ -388,7 +390,7 @@ export function OrderDeliveryMap({
 
   if (!origin || !destination) {
     return (
-      <div className="mt-4 rounded-lg border border-[#1A1A18]/10 bg-[#FAFAF8] px-4 py-3 text-xs text-[#5C5C57]">
+      <div className="mt-4 rounded-lg border border-ink/10 bg-canvas px-4 py-3 text-xs text-muted">
         Location coordinates are not available for this order yet.
       </div>
     );
@@ -396,9 +398,9 @@ export function OrderDeliveryMap({
 
   if (!apiKeyAvailable) {
     return (
-      <div className="mt-4 rounded-lg border border-[#1A1A18]/10 bg-[#FAFAF8] px-4 py-3 text-xs text-[#5C5C57]">
+      <div className="mt-4 rounded-lg border border-ink/10 bg-canvas px-4 py-3 text-xs text-muted">
         Live map is unavailable because{" "}
-        <code className="font-mono text-[#1A1A18]">
+        <code className="font-mono text-ink">
           VITE_GOOGLE_MAPS_API_KEY
         </code>{" "}
         is not configured.
@@ -416,24 +418,24 @@ export function OrderDeliveryMap({
         : tracking?.trafficMessage ?? "Roads look clear along the delivery route.";
 
   return (
-    <div className="mt-4 space-y-2.5 border-t border-[#1A1A18]/8 pt-4">
+    <div className="mt-4 space-y-2.5 border-t border-ink/10 pt-4">
       {/* Explicit text + icon status strip (never color alone) */}
       <div
         className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
           isTrafficHeavy
-            ? "border-red-200 bg-red-50 text-red-900"
+            ? "border-red-200 dark:border-red-800/70 bg-red-50 dark:bg-red-950/50 text-red-900 dark:text-red-100"
             : isTrafficModerate
-              ? "border-amber-200 bg-amber-50 text-amber-900"
-              : "border-[#1A1A18]/10 bg-[#FAFAF8] text-[#1A1A18]"
+              ? "border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-100"
+              : "border-ink/10 bg-canvas text-ink"
         }`}
       >
         <div className="flex items-start gap-2 min-w-0">
           {isTrafficHeavy || isTrafficModerate ? (
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           ) : order.status === "DELIVERED" ? (
-            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#166534]" />
+            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#166534] dark:text-emerald-400" />
           ) : (
-            <Navigation className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C2410C]" />
+            <Navigation className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
           )}
           <div className="min-w-0">
             <p className="font-medium leading-snug">
@@ -455,16 +457,17 @@ export function OrderDeliveryMap({
         <button
           type="button"
           onClick={() => setShowTraffic((prev) => !prev)}
-          className="rounded-md border border-current/20 bg-white/80 px-2.5 py-1 text-[11px] font-medium text-[#1A1A18] hover:bg-white transition-colors shrink-0"
+          className="rounded-md border border-ink/15 bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-subtle transition-colors shrink-0"
         >
           Live traffic: {showTraffic ? "On" : "Off"}
         </button>
       </div>
 
       {/* Interactive Google Map with explicit height (CF2) */}
-      <div className="h-64 sm:h-72 w-full overflow-hidden rounded-lg border border-[#1A1A18]/10 bg-[#F3F1EC]">
+      <div className="h-64 sm:h-72 w-full overflow-hidden rounded-lg border border-ink/10 bg-surface-subtle">
         <GoogleMap
           mapId="DEMO_MAP_ID"
+          colorScheme={isDark ? "DARK" : "LIGHT"}
           internalUsageAttributionIds={[ATTRIBUTION_ID]}
           defaultCenter={defaultCenter}
           defaultZoom={13}
@@ -545,9 +548,9 @@ export function OrderDeliveryMap({
       </div>
 
       {/* Compact legend & telemetry summary */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5C5C57]">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="font-medium text-[#1A1A18]">Traffic overlay:</span>
+          <span className="font-medium text-ink">Traffic overlay:</span>
           <span className="inline-flex items-center gap-1">
             <span className="h-2 w-2 rounded-full bg-[#16A34A]" />
             Fast
@@ -576,7 +579,7 @@ export function OrderDeliveryMap({
       </div>
 
       {routeNote && (
-        <p className="text-[11px] text-[#73736D]">{routeNote}</p>
+        <p className="text-[11px] text-subtle">{routeNote}</p>
       )}
     </div>
   );

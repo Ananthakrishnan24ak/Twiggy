@@ -19,6 +19,9 @@ export type OrderStatus =
   | "OUT_FOR_DELIVERY"
   | "DELIVERED"
   | "CANCELLED";
+export type PaymentMethod = "WALLET" | "UPI" | "CARD";
+export type PaymentStatus = "PAID" | "REFUNDED";
+export type WalletTxnType = "TOP_UP" | "ORDER_PAYMENT" | "ORDER_REFUND";
 
 // 1. Users & their food safety profile
 export const users = pgTable("users", {
@@ -33,6 +36,7 @@ export const users = pgTable("users", {
   diet: text("diet").$type<DietType>().notNull().default("nonveg"),
   allergens: text("allergens").array().notNull().default([]),
   budget: integer("budget").notNull().default(500),
+  walletBalance: integer("wallet_balance").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),
@@ -164,6 +168,15 @@ export const orders = pgTable(
     totalAmount: integer("total_amount").notNull(),
     etaMinutes: integer("eta_minutes").notNull(),
     deliveryAddress: text("delivery_address").notNull(),
+    paymentMethod: text("payment_method")
+      .$type<PaymentMethod>()
+      .notNull()
+      .default("UPI"),
+    paymentLabel: text("payment_label").notNull().default("UPI"),
+    paymentStatus: text("payment_status")
+      .$type<PaymentStatus>()
+      .notNull()
+      .default("PAID"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -186,4 +199,25 @@ export const orderItems = pgTable(
     quantity: integer("quantity").notNull(),
   },
   (table) => [index("order_items_order_idx").on(table.orderId)]
+);
+
+// 9. Twiggy Wallet transaction ledger
+export const walletTransactions = pgTable(
+  "wallet_transactions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type").$type<WalletTxnType>().notNull(),
+    amount: integer("amount").notNull(),
+    balanceAfter: integer("balance_after").notNull(),
+    source: text("source").notNull(),
+    description: text("description").notNull(),
+    orderId: text("order_id"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [index("wallet_transactions_user_idx").on(table.userId)]
 );

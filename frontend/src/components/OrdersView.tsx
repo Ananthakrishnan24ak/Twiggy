@@ -10,6 +10,8 @@ const MAPS_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? "").trim();
 interface OrdersViewProps {
   token: string;
   latestOrder: OrderRecord | null;
+  isDark?: boolean;
+  onWalletRefresh?: () => void;
 }
 
 const LIFECYCLE_STEPS: OrderStatus[] = [
@@ -37,10 +39,16 @@ function formatStatus(status: OrderStatus): string {
   }
 }
 
-export function OrdersView({ token, latestOrder }: OrdersViewProps) {
+export function OrdersView({
+  token,
+  latestOrder,
+  isDark = false,
+  onWalletRefresh,
+}: OrdersViewProps) {
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [expandedMapIds, setExpandedMapIds] = useState<Record<string, boolean>>(
     {}
@@ -119,11 +127,20 @@ export function OrdersView({ token, latestOrder }: OrdersViewProps) {
   async function handleCancel(orderId: string) {
     setCancellingId(orderId);
     setError(null);
+    setNotice(null);
     try {
       const updated = await api.cancelOrder(token, orderId);
       setOrders((prev) =>
         prev.map((o) => (o.id === updated.id ? updated : o))
       );
+      if (updated.paymentMethod === "WALLET") {
+        setNotice(
+          `Order ${updated.id} cancelled. ₹${updated.totalAmount} refunded to your Twiggy Wallet.`
+        );
+        onWalletRefresh?.();
+      } else {
+        setNotice(`Order ${updated.id} cancelled and marked refunded.`);
+      }
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "Could not cancel order."
@@ -143,29 +160,34 @@ export function OrdersView({ token, latestOrder }: OrdersViewProps) {
   const content = (
     <section className="space-y-5">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-[#1A1A18]">
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">
           Orders
         </h1>
-        <p className="mt-1 text-sm text-[#5C5C57]">
+        <p className="mt-1 text-sm text-muted">
           Live status updates and delivery route tracking stream automatically
           as your order moves from kitchen to doorstep.
         </p>
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800">
+        <div className="rounded-lg border border-red-200 dark:border-red-800/70 bg-red-50 dark:bg-red-950/50 px-4 py-2.5 text-sm text-red-800 dark:text-red-200">
           {error}
+        </div>
+      )}
+      {notice && (
+        <div className="rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/50 px-4 py-2.5 text-sm text-emerald-800 dark:text-emerald-200">
+          {notice}
         </div>
       )}
 
       {loading ? (
-        <p className="py-12 text-center text-sm text-[#5C5C57]">
+        <p className="py-12 text-center text-sm text-muted">
           Loading order history…
         </p>
       ) : orders.length === 0 ? (
-        <div className="rounded-xl border border-[#1A1A18]/10 bg-[#FFFFFF] p-12 text-center">
-          <p className="text-sm font-medium text-[#1A1A18]">No orders yet</p>
-          <p className="mt-1 text-xs text-[#5C5C57]">
+        <div className="rounded-xl border border-ink/10 bg-surface p-12 text-center">
+          <p className="text-sm font-medium text-ink">No orders yet</p>
+          <p className="mt-1 text-xs text-muted">
             Ask Genie or explore restaurants to place your first order.
           </p>
         </div>
@@ -184,19 +206,19 @@ export function OrdersView({ token, latestOrder }: OrdersViewProps) {
             return (
               <article
                 key={order.id}
-                className="rounded-xl border border-[#1A1A18]/10 bg-[#FFFFFF] p-5"
+                className="rounded-xl border border-ink/10 bg-surface p-5"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="flex items-baseline gap-2.5">
-                      <h2 className="text-base font-semibold text-[#1A1A18]">
+                      <h2 className="text-base font-semibold text-ink">
                         {order.restaurantName}
                       </h2>
-                      <span className="font-mono text-xs text-[#73736D]">
+                      <span className="font-mono text-xs text-subtle">
                         {order.id}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-xs text-[#5C5C57] tabular-nums">
+                    <p className="mt-0.5 text-xs text-muted tabular-nums">
                       {formatStatus(order.status)}
                       {order.status !== "DELIVERED" &&
                         order.status !== "CANCELLED" &&
@@ -206,18 +228,22 @@ export function OrdersView({ token, latestOrder }: OrdersViewProps) {
                       {order.tracking?.trafficLevel === "MODERATE" &&
                         " (moderate traffic)"}
                       {" · "}
+                      {order.paymentStatus === "REFUNDED"
+                        ? `Refunded to ${order.paymentLabel ?? "payment method"}`
+                        : `Paid via ${order.paymentLabel ?? "UPI"}`}
+                      {" · "}
                       {order.deliveryAddress}
                     </p>
                   </div>
 
                   <div className="flex items-center gap-2.5">
-                    <span className="font-mono text-base font-semibold text-[#1A1A18] tabular-nums">
+                    <span className="font-mono text-base font-semibold text-ink tabular-nums">
                       ₹{order.totalAmount}
                     </span>
                     <button
                       type="button"
                       onClick={() => toggleMap(order.id)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#1A1A18]/15 px-3 py-1.5 text-xs font-medium text-[#1A1A18] hover:border-[#C2410C]/50 hover:text-[#C2410C] transition-colors"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-ink/15 px-3 py-1.5 text-xs font-medium text-ink hover:border-accent/60 hover:text-accent transition-colors"
                     >
                       <MapPin className="h-3.5 w-3.5" />
                       {mapOpen ? "Hide map" : "Track on map"}
@@ -227,7 +253,7 @@ export function OrdersView({ token, latestOrder }: OrdersViewProps) {
                         type="button"
                         disabled={cancellingId === order.id}
                         onClick={() => void handleCancel(order.id)}
-                        className="rounded-lg border border-[#1A1A18]/15 px-3 py-1.5 text-xs font-medium text-[#1A1A18] hover:border-red-300 hover:bg-red-50 hover:text-red-700 disabled:opacity-50 transition-colors"
+                        className="rounded-lg border border-ink/15 px-3 py-1.5 text-xs font-medium text-ink hover:border-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-red-700 dark:hover:text-red-300 disabled:opacity-50 transition-colors"
                       >
                         {cancellingId === order.id ? "Cancelling…" : "Cancel"}
                       </button>
@@ -243,14 +269,12 @@ export function OrdersView({ token, latestOrder }: OrdersViewProps) {
                         <div key={step} className="space-y-1.5">
                           <div
                             className={`h-1.5 rounded-full transition-colors ${
-                              reached ? "bg-[#C2410C]" : "bg-[#E8E6DF]"
+                              reached ? "bg-accent" : "bg-track"
                             }`}
                           />
                           <p
                             className={`text-[11px] leading-tight ${
-                              reached
-                                ? "font-medium text-[#1A1A18]"
-                                : "text-[#73736D]"
+                              reached ? "font-medium text-ink" : "text-subtle"
                             }`}
                           >
                             {formatStatus(step)}
@@ -265,10 +289,11 @@ export function OrdersView({ token, latestOrder }: OrdersViewProps) {
                   <OrderDeliveryMap
                     order={order}
                     apiKeyAvailable={Boolean(MAPS_API_KEY)}
+                    isDark={isDark}
                   />
                 )}
 
-                <ul className="mt-4 divide-y divide-[#1A1A18]/6 border-t border-[#1A1A18]/8 pt-3 text-xs text-[#5C5C57]">
+                <ul className="mt-4 divide-y divide-ink/8 border-t border-ink/10 pt-3 text-xs text-muted">
                   {order.items.map((item) => (
                     <li
                       key={`${order.id}-${item.dishId}`}
@@ -277,7 +302,7 @@ export function OrdersView({ token, latestOrder }: OrdersViewProps) {
                       <span>
                         {item.quantity} × {item.name}
                       </span>
-                      <span className="font-mono tabular-nums text-[#1A1A18]">
+                      <span className="font-mono tabular-nums text-ink">
                         ₹{item.lineTotal}
                       </span>
                     </li>

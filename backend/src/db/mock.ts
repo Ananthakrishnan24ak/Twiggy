@@ -102,6 +102,7 @@ function createInitialTables(): TableMap {
     order_confirmations: [],
     orders: [],
     order_items: [],
+    wallet_transactions: [],
   };
 }
 
@@ -119,6 +120,7 @@ const COLUMN_MAPS: Record<string, Record<string, string>> = {
     diet: "diet",
     allergens: "allergens",
     budget: "budget",
+    wallet_balance: "walletBalance",
     created_at: "createdAt",
   },
   auth_tokens: {
@@ -181,6 +183,9 @@ const COLUMN_MAPS: Record<string, Record<string, string>> = {
     total_amount: "totalAmount",
     eta_minutes: "etaMinutes",
     delivery_address: "deliveryAddress",
+    payment_method: "paymentMethod",
+    payment_label: "paymentLabel",
+    payment_status: "paymentStatus",
     created_at: "createdAt",
     cancelled_at: "cancelledAt",
   },
@@ -191,6 +196,17 @@ const COLUMN_MAPS: Record<string, Record<string, string>> = {
     dish_name: "dishName",
     unit_price: "unitPrice",
     quantity: "quantity",
+  },
+  wallet_transactions: {
+    id: "id",
+    user_id: "userId",
+    type: "type",
+    amount: "amount",
+    balance_after: "balanceAfter",
+    source: "source",
+    description: "description",
+    order_id: "orderId",
+    created_at: "createdAt",
   },
 };
 
@@ -381,6 +397,7 @@ function applyDefaults(tableName: string, raw: Row): Row {
         diet: row.diet ?? "nonveg",
         allergens: Array.isArray(row.allergens) ? [...row.allergens] : [],
         budget: row.budget ?? 500,
+        walletBalance: row.walletBalance ?? 0,
         createdAt: row.createdAt ?? now,
       };
     case "auth_tokens":
@@ -422,6 +439,9 @@ function applyDefaults(tableName: string, raw: Row): Row {
         totalAmount: row.totalAmount,
         etaMinutes: row.etaMinutes,
         deliveryAddress: row.deliveryAddress,
+        paymentMethod: row.paymentMethod ?? "UPI",
+        paymentLabel: row.paymentLabel ?? "UPI",
+        paymentStatus: row.paymentStatus ?? "PAID",
         createdAt: row.createdAt ?? now,
         cancelledAt: row.cancelledAt ?? null,
       };
@@ -433,6 +453,18 @@ function applyDefaults(tableName: string, raw: Row): Row {
         dishName: row.dishName,
         unitPrice: row.unitPrice,
         quantity: row.quantity,
+      };
+    case "wallet_transactions":
+      return {
+        id: row.id ?? crypto.randomUUID(),
+        userId: row.userId,
+        type: row.type,
+        amount: row.amount,
+        balanceAfter: row.balanceAfter,
+        source: row.source,
+        description: row.description,
+        orderId: row.orderId ?? null,
+        createdAt: row.createdAt ?? now,
       };
     default:
       return row;

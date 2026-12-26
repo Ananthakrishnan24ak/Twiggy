@@ -95,46 +95,48 @@ function ToolTraceRow({ trace }: { trace: ToolTrace }) {
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="rounded-lg border border-[#1A1A18]/10 bg-[#FAFAF8]">
+    <div className="rounded-lg border border-ink/10 bg-canvas">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-[#F3F2EE]/70 transition-colors"
+        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-surface-subtle transition-colors"
       >
         <div className="flex min-w-0 items-center gap-2">
           {open ? (
-            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#5C5C57]" />
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted" />
           ) : (
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#5C5C57]" />
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted" />
           )}
-          <span className="font-mono font-medium text-[#1A1A18]">
+          <span className="font-mono font-medium text-ink">
             {trace.name}
           </span>
           <span
             className={`truncate ${
-              trace.ok ? "text-[#5C5C57]" : "font-medium text-red-700"
+              trace.ok
+                ? "text-muted"
+                : "font-medium text-red-700 dark:text-red-300"
             }`}
           >
             {trace.summary}
           </span>
         </div>
-        <span className="shrink-0 font-mono text-[11px] text-[#73736D] tabular-nums">
+        <span className="shrink-0 font-mono text-[11px] text-subtle tabular-nums">
           {trace.ok ? "ok" : "blocked"} · {trace.durationMs}ms
         </span>
       </button>
 
       {open && (
-        <div className="space-y-2 border-t border-[#1A1A18]/8 px-3 py-2 font-mono text-[11px] text-[#1A1A18]">
+        <div className="space-y-2 border-t border-ink/10 px-3 py-2 font-mono text-[11px] text-ink">
           <div>
-            <div className="text-[#73736D]">Arguments</div>
-            <pre className="mt-0.5 overflow-x-auto whitespace-pre-wrap rounded bg-[#F3F2EE] p-2">
+            <div className="text-subtle">Arguments</div>
+            <pre className="mt-0.5 overflow-x-auto whitespace-pre-wrap rounded bg-surface-subtle p-2">
               {JSON.stringify(trace.args, null, 2)}
             </pre>
           </div>
           {trace.resultPreview !== undefined && (
             <div>
-              <div className="text-[#73736D]">Result</div>
-              <pre className="mt-0.5 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-[#F3F2EE] p-2">
+              <div className="text-subtle">Result</div>
+              <pre className="mt-0.5 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-surface-subtle p-2">
                 {JSON.stringify(trace.resultPreview, null, 2)}
               </pre>
             </div>
@@ -285,11 +287,11 @@ export function GenieChat({
   }
 
   return (
-    <section className="flex h-full min-h-[540px] flex-col rounded-xl border border-[#1A1A18]/10 bg-[#FFFFFF]">
-      <div className="flex items-center justify-between border-b border-[#1A1A18]/8 px-5 py-4">
+    <section className="flex h-full min-h-[540px] flex-col rounded-xl border border-ink/10 bg-surface">
+      <div className="flex items-center justify-between border-b border-ink/10 px-5 py-4">
         <div>
-          <h1 className="text-base font-semibold text-[#1A1A18]">Genie</h1>
-          <p className="text-xs text-[#5C5C57]">
+          <h1 className="text-base font-semibold text-ink">Genie</h1>
+          <p className="text-xs text-muted">
             {user.city} · {user.diet}
             {user.allergens.length > 0
               ? ` · avoids ${user.allergens.join(", ")}`
@@ -301,7 +303,7 @@ export function GenieChat({
           <button
             type="button"
             onClick={() => void handleReset()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#1A1A18]/12 px-2.5 py-1.5 text-xs font-medium text-[#5C5C57] hover:bg-[#F3F2EE] hover:text-[#1A1A18] transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-ink/15 px-2.5 py-1.5 text-xs font-medium text-muted hover:bg-surface-subtle hover:text-ink transition-colors"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             New chat
@@ -312,13 +314,13 @@ export function GenieChat({
       <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
         {messages.length === 0 ? (
           <div className="mx-auto max-w-xl py-8">
-            <p className="text-xs font-medium uppercase tracking-wide text-[#C2410C]">
+            <p className="text-xs font-medium uppercase tracking-wide text-accent">
               {mealSuggestions.label}
             </p>
-            <h2 className="mt-1.5 text-2xl font-semibold tracking-tight text-[#1A1A18] [text-wrap:balance]">
+            <h2 className="mt-1.5 text-2xl font-semibold tracking-tight text-ink [text-wrap:balance]">
               {mealSuggestions.heading}
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-[#5C5C57]">
+            <p className="mt-2 text-sm leading-relaxed text-muted">
               Every search, cart edit, and order automatically enforces your
               diet, allergen safety rules, and order confirmation before
               placing.
@@ -329,7 +331,7 @@ export function GenieChat({
                   key={prompt}
                   type="button"
                   onClick={() => void handleSend(prompt)}
-                  className="rounded-lg border border-[#1A1A18]/10 bg-[#FAFAF8] px-3.5 py-2.5 text-left text-xs text-[#1A1A18] hover:border-[#C2410C]/40 hover:bg-[#FFFFFF] transition-colors"
+                  className="rounded-lg border border-ink/10 bg-canvas px-3.5 py-2.5 text-left text-xs text-ink hover:border-accent/50 hover:bg-surface-subtle transition-colors"
                 >
                   {prompt}
                 </button>
@@ -345,7 +347,7 @@ export function GenieChat({
               }`}
             >
               {msg.role === "user" ? (
-                <div className="max-w-[82%] rounded-xl bg-[#1A1A18] px-4 py-2.5 text-sm text-white">
+                <div className="max-w-[82%] rounded-xl bg-ink px-4 py-2.5 text-sm text-canvas">
                   {msg.text}
                 </div>
               ) : (
@@ -359,7 +361,7 @@ export function GenieChat({
                   )}
 
                   {msg.pendingTool && (
-                    <div className="text-xs text-[#5C5C57]">
+                    <div className="text-xs text-muted">
                       Calling <span className="font-mono">{msg.pendingTool}</span>…
                     </div>
                   )}
@@ -367,20 +369,20 @@ export function GenieChat({
                   {msg.error && (
                     <div
                       role="alert"
-                      className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800"
+                      className="rounded-lg border border-red-200 dark:border-red-800/70 bg-red-50 dark:bg-red-950/50 px-3.5 py-2.5 text-sm text-red-800 dark:text-red-200"
                     >
                       {msg.error}
                     </div>
                   )}
 
                   {msg.text && (
-                    <div className="whitespace-pre-wrap text-sm leading-relaxed text-[#1A1A18]">
+                    <div className="whitespace-pre-wrap text-sm leading-relaxed text-ink">
                       {msg.text}
                     </div>
                   )}
 
                   {!msg.text && !msg.error && !msg.pendingTool && streaming && (
-                    <p className="text-xs text-[#73736D]">Thinking…</p>
+                    <p className="text-xs text-subtle">Thinking…</p>
                   )}
                 </div>
               )}
@@ -395,20 +397,20 @@ export function GenieChat({
           e.preventDefault();
           void handleSend();
         }}
-        className="flex items-center gap-2 border-t border-[#1A1A18]/8 px-4 py-3"
+        className="flex items-center gap-2 border-t border-ink/10 px-4 py-3"
       >
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
           disabled={streaming}
           placeholder="Ask Genie — e.g. make it two, swap for something milder, yes place it"
-          className="flex-1 rounded-lg border border-[#1A1A18]/12 bg-[#FAFAF8] px-3.5 py-2.5 text-sm text-[#1A1A18] placeholder:text-[#73736D] focus:border-[#C2410C] focus:outline-none disabled:opacity-60"
+          className="flex-1 rounded-lg border border-ink/15 bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-subtle focus:border-accent focus:outline-none disabled:opacity-60"
         />
         <button
           type="submit"
           disabled={streaming || !input.trim()}
           aria-label="Send message"
-          className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#C2410C] px-4 text-sm font-medium text-white hover:bg-[#9A3412] disabled:opacity-45 transition-colors"
+          className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-accent px-4 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-45 transition-colors"
         >
           <Send className="h-4 w-4" />
           Send

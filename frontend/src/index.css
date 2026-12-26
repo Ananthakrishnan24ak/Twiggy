@@ -1,16 +1,64 @@
 @import "tailwindcss";
 
-@theme {
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --color-canvas-base: #fafaf8;
+  --color-surface-base: #ffffff;
+  --color-surface-subtle-base: #f3f2ee;
+  --color-ink-base: #1a1a18;
+  --color-ink-hover-base: #33332f;
+  --color-muted-base: #5c5c57;
+  --color-subtle-base: #73736d;
+  --color-track-base: #e8e6df;
+  --color-accent-base: #c2410c;
+  --color-accent-hover-base: #9a3412;
+}
+
+.dark {
+  color-scheme: dark;
+  --color-canvas-base: #121210;
+  --color-surface-base: #1b1b18;
+  --color-surface-subtle-base: #252520;
+  --color-ink-base: #f5f4f0;
+  --color-ink-hover-base: #e0ded6;
+  --color-muted-base: #b5b3aa;
+  --color-subtle-base: #8f8d84;
+  --color-track-base: #2e2e28;
+  --color-accent-base: #ea580c;
+  --color-accent-hover-base: #f97316;
+}
+
+@theme inline {
   --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
   --font-sans: "DM Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --color-canvas: var(--color-canvas-base);
+  --color-surface: var(--color-surface-base);
+  --color-surface-subtle: var(--color-surface-subtle-base);
+  --color-ink: var(--color-ink-base);
+  --color-ink-hover: var(--color-ink-hover-base);
+  --color-muted: var(--color-muted-base);
+  --color-subtle: var(--color-subtle-base);
+  --color-track: var(--color-track-base);
+  --color-accent: var(--color-accent-base);
+  --color-accent-hover: var(--color-accent-hover-base);
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #fafaf8;
-    color: #1a1a18;
+    background-color: var(--color-canvas-base);
+    color: var(--color-ink-base);
+  }
+
+  body {
+    background-color: var(--color-canvas-base);
+    color: var(--color-ink-base);
+    transition:
+      background-color 180ms ease,
+      color 180ms ease;
   }
 
   h1,

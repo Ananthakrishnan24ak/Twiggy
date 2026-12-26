@@ -110,13 +110,13 @@ export function ExploreView({ token, user, onCartChange }: ExploreViewProps) {
               setSelectedMenu(null);
               setActionMessage(null);
             }}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-[#5C5C57] hover:text-[#1A1A18]"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink"
           >
             <ArrowLeft className="h-4 w-4" />
             Back to restaurants
           </button>
 
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-[#1A1A18]">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
             <input
               type="checkbox"
               checked={onlySafe}
@@ -125,23 +125,23 @@ export function ExploreView({ token, user, onCartChange }: ExploreViewProps) {
                 setOnlySafe(next);
                 void openMenu(rest.id, next);
               }}
-              className="accent-[#C2410C]"
+              className="accent-accent"
             />
             Show only dishes safe for my profile
           </label>
         </div>
 
-        <div className="rounded-xl border border-[#1A1A18]/10 bg-[#FFFFFF] p-6">
+        <div className="rounded-xl border border-ink/10 bg-surface p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-xl font-semibold text-[#1A1A18]">{rest.name}</h2>
-            <span className="font-mono text-xs text-[#5C5C57] tabular-nums">
+            <h2 className="text-xl font-semibold text-ink">{rest.name}</h2>
+            <span className="font-mono text-xs text-muted tabular-nums">
               {rest.id} · {rest.isOpen ? "Open" : "Closed"} · {rest.rating} rating
             </span>
           </div>
-          <p className="mt-1 text-xs text-[#5C5C57] tabular-nums">
+          <p className="mt-1 text-xs text-muted tabular-nums">
             {rest.city} · {rest.cuisine} · {rest.openHours} · {rest.distanceKm} km ({rest.travelMinutes} min travel)
           </p>
-          <p className="mt-3 text-sm text-[#5C5C57]">{rest.description}</p>
+          <p className="mt-3 text-sm text-muted">{rest.description}</p>
         </div>
 
         {actionMessage && (
@@ -149,8 +149,8 @@ export function ExploreView({ token, user, onCartChange }: ExploreViewProps) {
             role="status"
             className={`rounded-lg border px-4 py-2.5 text-sm ${
               actionMessage.type === "ok"
-                ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-                : "border-red-200 bg-red-50 text-red-900"
+                ? "border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200"
+                : "border-red-200 dark:border-red-800/70 bg-red-50 dark:bg-red-950/50 text-red-900 dark:text-red-200"
             }`}
           >
             {actionMessage.text}
@@ -158,9 +158,9 @@ export function ExploreView({ token, user, onCartChange }: ExploreViewProps) {
         )}
 
         {menuLoading ? (
-          <p className="py-8 text-center text-sm text-[#5C5C57]">Loading menu…</p>
+          <p className="py-8 text-center text-sm text-muted">Loading menu…</p>
         ) : (
-          <div className="divide-y divide-[#1A1A18]/8 rounded-xl border border-[#1A1A18]/10 bg-[#FFFFFF]">
+          <div className="divide-y divide-ink/8 rounded-xl border border-ink/10 bg-surface">
             {selectedMenu.dishes.map((dish) => (
               <div
                 key={dish.id}
@@ -168,14 +168,14 @@ export function ExploreView({ token, user, onCartChange }: ExploreViewProps) {
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-2">
-                    <span className="text-sm font-semibold text-[#1A1A18]">
+                    <span className="text-sm font-semibold text-ink">
                       {dish.name}
                     </span>
-                    <span className="font-mono text-[11px] text-[#73736D]">
+                    <span className="font-mono text-[11px] text-subtle">
                       {dish.id}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-xs text-[#5C5C57] tabular-nums">
+                  <p className="mt-0.5 text-xs text-muted tabular-nums">
                     {dish.vegType}
                     {dish.jainFriendly ? " · Jain-friendly" : ""} · spice{" "}
                     {dish.spiceLevel}/5 · {dish.etaMinutes} min ETA ·{" "}
@@ -184,14 +184,14 @@ export function ExploreView({ token, user, onCartChange }: ExploreViewProps) {
                       : "no listed allergens"}
                   </p>
                   {!dish.isSafe && dish.safetyReasons.length > 0 && (
-                    <p className="mt-1 text-xs font-medium text-red-700">
+                    <p className="mt-1 text-xs font-medium text-red-700 dark:text-red-300">
                       Blocked by profile: {dish.safetyReasons.join(" ")}
                     </p>
                   )}
                 </div>
 
                 <div className="flex shrink-0 items-center gap-4">
-                  <span className="font-mono text-sm font-semibold text-[#1A1A18] tabular-nums">
+                  <span className="font-mono text-sm font-semibold text-ink tabular-nums">
                     ₹{dish.price}
                   </span>
                   <button
@@ -199,8 +199,8 @@ export function ExploreView({ token, user, onCartChange }: ExploreViewProps) {
                     onClick={() => void handleAddDish(dish.id, dish.name)}
                     className={`rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
                       dish.isSafe && rest.isOpen
-                        ? "bg-[#C2410C] text-white hover:bg-[#9A3412]"
-                        : "border border-[#1A1A18]/15 bg-[#FAFAF8] text-[#5C5C57] hover:border-red-300 hover:text-red-700"
+                        ? "bg-accent text-white hover:bg-accent-hover"
+                        : "border border-ink/15 bg-canvas text-muted hover:border-red-400 hover:text-red-700 dark:hover:text-red-300"
                     }`}
                   >
                     {dish.isSafe && rest.isOpen ? "Add" : "Test block"}
@@ -216,7 +216,7 @@ export function ExploreView({ token, user, onCartChange }: ExploreViewProps) {
 
   return (
     <section className="space-y-6">
-      <div className="relative overflow-hidden rounded-xl border border-[#1A1A18]/10 bg-[#1A1A18]">
+      <div className="relative overflow-hidden rounded-xl border border-ink/10 bg-[#1A1A18]">
         <img
           src="/images/hero_indian_thali.jpg"
           alt="Curated Indian dining spread with masala dosa, paneer curry, and garlic naan"
@@ -243,29 +243,29 @@ export function ExploreView({ token, user, onCartChange }: ExploreViewProps) {
           e.preventDefault();
           void loadRestaurants();
         }}
-        className="flex flex-wrap items-end gap-3 rounded-xl border border-[#1A1A18]/10 bg-[#FFFFFF] p-4"
+        className="flex flex-wrap items-end gap-3 rounded-xl border border-ink/10 bg-surface p-4"
       >
         <div className="min-w-[180px] flex-1">
-          <label className="block text-xs font-medium text-[#5C5C57]">
+          <label className="block text-xs font-medium text-muted">
             Search dishes or restaurants
           </label>
           <div className="relative mt-1">
-            <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-[#73736D]" />
+            <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-subtle" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Biryani, dosa, paneer…"
-              className="w-full rounded-lg border border-[#1A1A18]/12 bg-[#FAFAF8] py-2 pr-3 pl-9 text-sm focus:border-[#C2410C] focus:outline-none"
+              className="w-full rounded-lg border border-ink/15 bg-canvas py-2 pr-3 pl-9 text-sm text-ink placeholder:text-subtle focus:border-accent focus:outline-none"
             />
           </div>
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-[#5C5C57]">City</label>
+          <label className="block text-xs font-medium text-muted">City</label>
           <select
             value={city}
             onChange={(e) => setCity(e.target.value)}
-            className="mt-1 rounded-lg border border-[#1A1A18]/12 bg-[#FAFAF8] px-3 py-2 text-sm focus:border-[#C2410C] focus:outline-none"
+            className="mt-1 rounded-lg border border-ink/15 bg-canvas px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
           >
             {SUPPORTED_CITIES.map((c) => (
               <option key={c} value={c}>
@@ -276,7 +276,7 @@ export function ExploreView({ token, user, onCartChange }: ExploreViewProps) {
         </div>
 
         <div className="w-28">
-          <label className="block text-xs font-medium text-[#5C5C57]">
+          <label className="block text-xs font-medium text-muted">
             Max price (₹)
           </label>
           <input
@@ -285,12 +285,12 @@ export function ExploreView({ token, user, onCartChange }: ExploreViewProps) {
             value={maxPrice}
             onChange={(e) => setMaxPrice(e.target.value)}
             placeholder="Any"
-            className="mt-1 w-full rounded-lg border border-[#1A1A18]/12 bg-[#FAFAF8] px-3 py-2 text-sm tabular-nums focus:border-[#C2410C] focus:outline-none"
+            className="mt-1 w-full rounded-lg border border-ink/15 bg-canvas px-3 py-2 text-sm text-ink placeholder:text-subtle tabular-nums focus:border-accent focus:outline-none"
           />
         </div>
 
         <div className="w-28">
-          <label className="block text-xs font-medium text-[#5C5C57]">
+          <label className="block text-xs font-medium text-muted">
             Max ETA (min)
           </label>
           <input
@@ -299,40 +299,40 @@ export function ExploreView({ token, user, onCartChange }: ExploreViewProps) {
             value={maxEta}
             onChange={(e) => setMaxEta(e.target.value)}
             placeholder="Any"
-            className="mt-1 w-full rounded-lg border border-[#1A1A18]/12 bg-[#FAFAF8] px-3 py-2 text-sm tabular-nums focus:border-[#C2410C] focus:outline-none"
+            className="mt-1 w-full rounded-lg border border-ink/15 bg-canvas px-3 py-2 text-sm text-ink placeholder:text-subtle tabular-nums focus:border-accent focus:outline-none"
           />
         </div>
 
-        <label className="flex h-9 cursor-pointer items-center gap-2 text-xs font-medium text-[#1A1A18]">
+        <label className="flex h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink">
           <input
             type="checkbox"
             checked={openOnly}
             onChange={(e) => setOpenOnly(e.target.checked)}
-            className="accent-[#C2410C]"
+            className="accent-accent"
           />
           Open only
         </label>
 
         <button
           type="submit"
-          className="h-9 rounded-lg bg-[#1A1A18] px-4 text-xs font-medium text-white hover:bg-[#33332F] transition-colors"
+          className="h-9 rounded-lg bg-ink px-4 text-xs font-medium text-canvas hover:bg-ink-hover transition-colors"
         >
           Apply
         </button>
       </form>
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800">
+        <div className="rounded-lg border border-red-200 dark:border-red-800/70 bg-red-50 dark:bg-red-950/50 px-4 py-2.5 text-sm text-red-800 dark:text-red-200">
           {error}
         </div>
       )}
 
       {loading ? (
-        <p className="py-12 text-center text-sm text-[#5C5C57]">
+        <p className="py-12 text-center text-sm text-muted">
           Loading restaurants…
         </p>
       ) : restaurants.length === 0 ? (
-        <p className="py-12 text-center text-sm text-[#5C5C57]">
+        <p className="py-12 text-center text-sm text-muted">
           No restaurants match your current filters.
         </p>
       ) : (
@@ -342,9 +342,9 @@ export function ExploreView({ token, user, onCartChange }: ExploreViewProps) {
               key={rest.id}
               type="button"
               onClick={() => void openMenu(rest.id)}
-              className="group flex flex-col overflow-hidden rounded-xl border border-[#1A1A18]/10 bg-[#FFFFFF] text-left transition-transform duration-150 hover:-translate-y-0.5 hover:shadow-md"
+              className="group flex flex-col overflow-hidden rounded-xl border border-ink/10 bg-surface text-left transition-transform duration-150 hover:-translate-y-0.5 hover:shadow-md"
             >
-              <div className="relative h-36 w-full overflow-hidden bg-[#F3F2EE]">
+              <div className="relative h-36 w-full overflow-hidden bg-surface-subtle">
                 <img
                   src={CARD_IMAGES[idx % CARD_IMAGES.length]}
                   alt={`${rest.name} ${rest.cuisine} dishes`}
@@ -354,24 +354,24 @@ export function ExploreView({ token, user, onCartChange }: ExploreViewProps) {
               </div>
               <div className="flex flex-1 flex-col p-4">
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-[11px] font-medium uppercase tracking-wide text-[#73736D]">
+                  <span className="text-[11px] font-medium uppercase tracking-wide text-subtle">
                     {rest.cuisine}
                   </span>
-                  <span className="font-mono text-xs text-[#5C5C57] tabular-nums">
+                  <span className="font-mono text-xs text-muted tabular-nums">
                     {rest.id}
                   </span>
                 </div>
-                <h3 className="mt-1 text-base font-semibold text-[#1A1A18] group-hover:text-[#C2410C] transition-colors">
+                <h3 className="mt-1 text-base font-semibold text-ink group-hover:text-accent transition-colors">
                   {rest.name}
                 </h3>
-                <p className="mt-1 text-xs text-[#5C5C57] tabular-nums">
+                <p className="mt-1 text-xs text-muted tabular-nums">
                   {rest.rating} rating · {rest.estimatedEtaMinutes} min ·{" "}
                   {rest.isOpen ? "Open" : "Closed"}
                   {rest.minDishPrice !== null
                     ? ` · from ₹${rest.minDishPrice}`
                     : ""}
                 </p>
-                <p className="mt-2 line-clamp-2 text-xs text-[#73736D]">
+                <p className="mt-2 line-clamp-2 text-xs text-subtle">
                   {rest.matchingDishCount} safe matching dish
                   {rest.matchingDishCount === 1 ? "" : "es"}
                 </p>

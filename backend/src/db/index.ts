@@ -51,6 +51,28 @@ export async function initDatabase(): Promise<"postgres" | "in-memory"> {
 
   try {
     await candidatePool.query("SELECT 1");
+    await candidatePool.query(`
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS wallet_balance integer NOT NULL DEFAULT 0;
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method text NOT NULL DEFAULT 'UPI';
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_label text NOT NULL DEFAULT 'UPI';
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status text NOT NULL DEFAULT 'PAID';
+      CREATE TABLE IF NOT EXISTS wallet_transactions (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        type text NOT NULL,
+        amount integer NOT NULL,
+        balance_after integer NOT NULL,
+        source text NOT NULL,
+        description text NOT NULL,
+        order_id text,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS wallet_transactions_user_idx ON wallet_transactions(user_id);
+    `).catch((err) => {
+      console.warn(
+        `[Twiggy] Could not ensure wallet schema migrations: ${err instanceof Error ? err.message : "unknown error"}`
+      );
+    });
     pool = candidatePool;
     activeDb = drizzle(candidatePool, { schema });
     databaseMode = "postgres";

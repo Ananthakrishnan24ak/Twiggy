@@ -5,9 +5,12 @@ import type {
   MenuResponse,
   OrderPreview,
   OrderRecord,
+  PaymentMethod,
   RestaurantSummary,
   ToolTrace,
   UserProfile,
+  WalletSummary,
+  WalletTransaction,
 } from "./types";
 
 export class ApiError extends Error {
@@ -172,13 +175,52 @@ export const api = {
   placeOrder: (
     token: string,
     confirmationId: string,
-    confirmHighValue = false
+    confirmHighValue = false,
+    payment?: {
+      method: PaymentMethod;
+      upiId?: string;
+      cardLast4?: string;
+      cardBrand?: string;
+    }
   ) =>
     request<OrderRecord>(
       "/api/orders",
       {
         method: "POST",
-        body: JSON.stringify({ confirmationId, confirmHighValue }),
+        body: JSON.stringify({
+          confirmationId,
+          confirmHighValue,
+          paymentMethod: payment?.method ?? "UPI",
+          paymentDetails: payment
+            ? {
+                upiId: payment.upiId,
+                cardLast4: payment.cardLast4,
+                cardBrand: payment.cardBrand,
+              }
+            : undefined,
+        }),
+      },
+      token
+    ),
+
+  getWallet: (token: string) =>
+    request<WalletSummary>("/api/wallet", {}, token),
+
+  topUpWallet: (
+    token: string,
+    payload: {
+      amount: number;
+      method: "UPI" | "CARD";
+      upiId?: string;
+      cardLast4?: string;
+      cardBrand?: string;
+    }
+  ) =>
+    request<WalletSummary & { transaction: WalletTransaction }>(
+      "/api/wallet/top-up",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
       },
       token
     ),

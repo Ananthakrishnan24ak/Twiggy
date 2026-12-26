@@ -16,6 +16,7 @@ export interface PublicUser {
   diet: DietType;
   allergens: string[];
   budget: number;
+  walletBalance: number;
   createdAt: Date;
 }
 
@@ -50,6 +51,7 @@ export function toPublicUser(row: typeof users.$inferSelect): PublicUser {
     diet: row.diet,
     allergens: row.allergens,
     budget: row.budget,
+    walletBalance: row.walletBalance ?? 0,
     createdAt: row.createdAt,
   };
 }

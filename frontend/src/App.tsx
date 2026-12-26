@@ -6,9 +6,19 @@ import { ExploreView } from "./components/ExploreView";
 import { GenieChat } from "./components/GenieChat";
 import { OrdersView } from "./components/OrdersView";
 import { ProfilePanel } from "./components/ProfilePanel";
-import type { CartView, OrderRecord, UserProfile } from "./types";
+import { ThemeToggle } from "./components/ThemeToggle";
+import { WalletView } from "./components/WalletView";
+import {
+  readStoredThemeMode,
+  resolveIsDark,
+  saveThemeMode,
+  type ThemeMode,
+} from "./theme";
+import type { CartView, OrderRecord, UserProfile, WalletSummary } from "./types";
 
-type NavTab = "genie" | "explore" | "orders";
+type NavTab = "genie" | "explore" | "orders" | "wallet";
+
+const EMPTY_WALLET: WalletSummary = { balance: 0, transactions: [] };
 
 export function App() {
   // Keep bearer token in memory only (never localStorage/sessionStorage).
@@ -16,9 +26,33 @@ export function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [tab, setTab] = useState<NavTab>("genie");
   const [cart, setCart] = useState<CartView | null>(null);
+  const [wallet, setWallet] = useState<WalletSummary>(EMPTY_WALLET);
   const [latestOrder, setLatestOrder] = useState<OrderRecord | null>(null);
   const [showProfile, setShowProfile] = useState(false);
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() =>
+    readStoredThemeMode()
+  );
+  const [currentHour, setCurrentHour] = useState(() => new Date().getHours());
+
+  const isDark = resolveIsDark(themeMode, currentHour);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", isDark);
+  }, [isDark]);
+
+  useEffect(() => {
+    saveThemeMode(themeMode);
+  }, [themeMode]);
+
+  useEffect(() => {
+    if (themeMode !== "auto") return;
+    setCurrentHour(new Date().getHours());
+    const timer = window.setInterval(() => {
+      setCurrentHour(new Date().getHours());
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [themeMode]);
 
   useEffect(() => {
     const onQuotaExceeded = () => setMapsQuotaExceeded(true);
@@ -28,15 +62,24 @@ export function App() {
     };
   }, []);
 
+  function refreshWallet(activeToken: string) {
+    api
+      .getWallet(activeToken)
+      .then(setWallet)
+      .catch(() => {});
+  }
+
   useEffect(() => {
     if (!token) {
       setCart(null);
+      setWallet(EMPTY_WALLET);
       return;
     }
     api
       .viewCart(token)
       .then(setCart)
       .catch(() => {});
+    refreshWallet(token);
   }, [token]);
 
   async function handleLogout() {
@@ -46,6 +89,7 @@ export function App() {
     setToken(null);
     setUser(null);
     setCart(null);
+    setWallet(EMPTY_WALLET);
     setLatestOrder(null);
     setShowProfile(false);
     setTab("genie");
@@ -55,21 +99,22 @@ export function App() {
     setLatestOrder(order);
     if (token) {
       api.viewCart(token).then(setCart).catch(() => {});
+      refreshWallet(token);
     }
     setTab("orders");
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#FAFAF8] text-[#1A1A18]">
+    <div className="flex min-h-screen flex-col bg-canvas text-ink transition-colors duration-200">
       {mapsQuotaExceeded && (
-        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+        <div className="bg-amber-50 dark:bg-amber-950/60 border-b border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-100 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
           <span>
             Google Maps Platform quota reached. If you are the app owner, visit{" "}
             <a
               href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
               target="_blank"
               rel="noopener noreferrer"
-              className="underline font-semibold text-amber-950 hover:text-amber-800"
+              className="underline font-semibold text-amber-950 dark:text-amber-50 hover:opacity-80"
             >
               maps developer site
             </a>{" "}
@@ -78,22 +123,23 @@ export function App() {
         </div>
       )}
       {/* Strict 3-zone top bar contract */}
-      <header className="sticky top-0 z-30 border-b border-[#1A1A18]/8 bg-[#FAFAF8]/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-8 px-4 sm:px-6">
+      <header className="sticky top-0 z-30 border-b border-ink/10 bg-canvas/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:gap-8 sm:px-6">
           <button
             type="button"
             onClick={() => setTab("genie")}
-            className="font-display text-lg font-bold tracking-tight text-[#1A1A18] whitespace-nowrap shrink-0"
+            className="font-display text-lg font-bold tracking-tight text-ink whitespace-nowrap shrink-0"
           >
             Twiggy
           </button>
 
-          <nav className="flex items-center gap-6 text-sm font-medium text-[#5C5C57]">
+          <nav className="flex items-center gap-5 sm:gap-6 text-sm font-medium text-muted">
             {(
               [
                 ["genie", "Genie"],
                 ["explore", "Explore"],
                 ["orders", "Orders"],
+                ["wallet", "Wallet"],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -102,8 +148,8 @@ export function App() {
                 onClick={() => setTab(id)}
                 className={`border-b-2 py-1 whitespace-nowrap shrink-0 transition-colors ${
                   tab === id
-                    ? "border-[#C2410C] text-[#1A1A18]"
-                    : "border-transparent hover:text-[#1A1A18]"
+                    ? "border-accent text-ink"
+                    : "border-transparent hover:text-ink"
                 }`}
               >
                 {label}
@@ -111,14 +157,21 @@ export function App() {
             ))}
           </nav>
 
-          <button
-            type="button"
-            onClick={() => setShowProfile(true)}
-            disabled={!user}
-            className="rounded-lg bg-[#1A1A18] px-4 py-2 text-xs font-medium text-white whitespace-nowrap shrink-0 hover:bg-[#33332F] disabled:opacity-40 transition-colors"
-          >
-            {user ? `Profile (${cart?.itemCount ?? 0})` : "Sign in"}
-          </button>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <ThemeToggle
+              mode={themeMode}
+              resolvedDark={isDark}
+              onChange={setThemeMode}
+            />
+            <button
+              type="button"
+              onClick={() => setShowProfile(true)}
+              disabled={!user}
+              className="rounded-lg bg-ink px-3.5 py-2 text-xs font-medium text-canvas whitespace-nowrap shrink-0 hover:bg-ink-hover disabled:opacity-40 transition-colors"
+            >
+              {user ? `Profile (${cart?.itemCount ?? 0})` : "Sign in"}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -157,7 +210,20 @@ export function App() {
                 />
               )}
               {tab === "orders" && (
-                <OrdersView token={token} latestOrder={latestOrder} />
+                <OrdersView
+                  token={token}
+                  latestOrder={latestOrder}
+                  isDark={isDark}
+                  onWalletRefresh={() => refreshWallet(token)}
+                />
+              )}
+              {tab === "wallet" && (
+                <WalletView
+                  token={token}
+                  userName={user.name}
+                  wallet={wallet}
+                  onWalletChange={setWallet}
+                />
               )}
             </div>
 
@@ -167,7 +233,10 @@ export function App() {
                   token={token}
                   user={user}
                   cart={cart}
+                  walletBalance={wallet.balance}
                   onCartChange={setCart}
+                  onWalletChange={setWallet}
+                  onOpenWallet={() => setTab("wallet")}
                   onOrderPlaced={handleOrderPlaced}
                 />
               </div>
@@ -176,8 +245,8 @@ export function App() {
         )}
       </main>
 
-      <footer className="border-t border-[#1A1A18]/8 bg-[#FAFAF8]">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 text-xs text-[#73736D] sm:px-6">
+      <footer className="border-t border-ink/10 bg-canvas">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 text-xs text-subtle sm:px-6">
           <span>Twiggy · Safe food ordering across 6 Indian cities</span>
         </div>
       </footer>
@@ -186,6 +255,11 @@ export function App() {
         <ProfilePanel
           token={token}
           user={user}
+          walletBalance={wallet.balance}
+          onOpenWallet={() => {
+            setShowProfile(false);
+            setTab("wallet");
+          }}
           onUpdated={(updated) => {
             setUser(updated);
             api.viewCart(token).then(setCart).catch(() => {});
