@@ -16,12 +16,80 @@ interface GenieChatProps {
   onOrderUpdated: (order: OrderRecord) => void;
 }
 
-const STARTER_PROMPTS = [
-  "Order something spicy under ₹300 that arrives in 30 minutes",
-  "Something nice for dinner",
-  "Show me safe dishes from R001",
-  "Order 10 paneer biryanis for the office",
-];
+interface MealSuggestionSet {
+  label: string;
+  heading: string;
+  prompts: string[];
+}
+
+function getMealSuggestions(hour: number, budget: number): MealSuggestionSet {
+  const snackCap = Math.min(budget, 200);
+  const mealCap = Math.min(budget, 300);
+  const dinnerCap = Math.min(budget, 350);
+
+  if (hour >= 5 && hour < 11) {
+    return {
+      label: "Breakfast suggestions",
+      heading: "Good morning! Ready for breakfast?",
+      prompts: [
+        `South Indian breakfast like idli or dosa under ₹${snackCap}`,
+        "Light, quick breakfast that arrives in 25 minutes",
+        `Healthy morning meal under ₹${mealCap}`,
+        "Suggest something warm and filling for breakfast",
+      ],
+    };
+  }
+
+  if (hour >= 11 && hour < 16) {
+    return {
+      label: "Lunch suggestions",
+      heading: "Good afternoon! What's for lunch?",
+      prompts: [
+        `Filling biryani or meals under ₹${mealCap}`,
+        "Something spicy for lunch that arrives in 30 minutes",
+        "Suggest a good thali or rice bowl matching my diet",
+        `Quick office lunch combo under ₹${dinnerCap}`,
+      ],
+    };
+  }
+
+  if (hour >= 16 && hour < 19) {
+    return {
+      label: "Evening snack suggestions",
+      heading: "Good evening! Craving a snack?",
+      prompts: [
+        `Hot evening snacks or chaat under ₹${snackCap}`,
+        "Quick tea-time bites arriving in 25 minutes",
+        "Suggest light crispy starters before dinner",
+        `Something spicy and small under ₹${mealCap}`,
+      ],
+    };
+  }
+
+  if (hour >= 19 && hour < 23) {
+    return {
+      label: "Dinner suggestions",
+      heading: "Good evening! Ready for dinner?",
+      prompts: [
+        `Comforting dinner under ₹${dinnerCap}`,
+        "Spicy biryani or curry arriving in 35 minutes",
+        "Something nice for dinner matching my diet",
+        "Suggest a hearty dinner combo for two",
+      ],
+    };
+  }
+
+  return {
+    label: "Late-night suggestions",
+    heading: "Late-night cravings? Genie's got you.",
+    prompts: [
+      `Open-now biryani under ₹${mealCap}`,
+      "Quick comfort food arriving in 30 minutes",
+      "Suggest a light late-night meal matching my diet",
+      `Spicy midnight bite under ₹${snackCap}`,
+    ],
+  };
+}
 
 function ToolTraceRow({ trace }: { trace: ToolTrace }) {
   const [open, setOpen] = useState(false);
@@ -87,8 +155,16 @@ export function GenieChat({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
+  const [localHour, setLocalHour] = useState(() => new Date().getHours());
   const bottomRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setLocalHour(new Date().getHours());
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -97,6 +173,8 @@ export function GenieChat({
   useEffect(() => {
     return () => abortRef.current?.abort();
   }, []);
+
+  const mealSuggestions = getMealSuggestions(localHour, user.budget);
 
   async function handleSend(textRaw?: string) {
     const text = (textRaw ?? input).trim();
@@ -125,7 +203,7 @@ export function GenieChat({
     try {
       await streamGenieChat(
         token,
-        { message: text, sessionId },
+        { message: text, sessionId, localHour: new Date().getHours() },
         (event) => {
           if (event.type === "tool_call") {
             setMessages((prev) =>
@@ -234,16 +312,19 @@ export function GenieChat({
       <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
         {messages.length === 0 ? (
           <div className="mx-auto max-w-xl py-8">
-            <h2 className="text-2xl font-semibold tracking-tight text-[#1A1A18] [text-wrap:balance]">
-              Tell Genie what you feel like eating.
+            <p className="text-xs font-medium uppercase tracking-wide text-[#C2410C]">
+              {mealSuggestions.label}
+            </p>
+            <h2 className="mt-1.5 text-2xl font-semibold tracking-tight text-[#1A1A18] [text-wrap:balance]">
+              {mealSuggestions.heading}
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-[#5C5C57]">
-              Every search, cart edit, and order goes through Twiggy&apos;s MCP
-              tools with diet, allergen, and preview confirmation enforced in
-              code.
+              Every search, cart edit, and order automatically enforces your
+              diet, allergen safety rules, and order confirmation before
+              placing.
             </p>
             <div className="mt-6 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {STARTER_PROMPTS.map((prompt) => (
+              {mealSuggestions.prompts.map((prompt) => (
                 <button
                   key={prompt}
                   type="button"

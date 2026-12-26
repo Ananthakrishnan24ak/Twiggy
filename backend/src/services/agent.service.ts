@@ -111,9 +111,82 @@ async function buildPreferenceMemory(user: PublicUser): Promise<string> {
   }
 }
 
-function buildSystemInstruction(user: PublicUser, memory: string): string {
+interface MealPeriodContext {
+  period: "breakfast" | "lunch" | "evening_snack" | "dinner" | "late_night";
+  label: string;
+  guidance: string;
+  hour: number;
+}
+
+function getCurrentIstHour(): number {
+  const formatted = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    hour12: false,
+  }).format(new Date());
+  const parsed = Number.parseInt(formatted, 10);
+  return Number.isFinite(parsed) ? parsed % 24 : 12;
+}
+
+function getMealPeriodContext(localHour?: number): MealPeriodContext {
+  const hour =
+    typeof localHour === "number" && Number.isFinite(localHour)
+      ? ((Math.floor(localHour) % 24) + 24) % 24
+      : getCurrentIstHour();
+
+  if (hour >= 5 && hour < 11) {
+    return {
+      period: "breakfast",
+      label: "Morning / Breakfast",
+      hour,
+      guidance:
+        "Prioritize breakfast-friendly dishes (idli, dosa, pongal, upma, poha, paratha, eggs if diet allows, chai/coffee) when giving open-ended recommendations.",
+    };
+  }
+  if (hour >= 11 && hour < 16) {
+    return {
+      period: "lunch",
+      label: "Afternoon / Lunch",
+      hour,
+      guidance:
+        "Prioritize filling lunch options (biryani, thalis, South/North Indian meals, rice bowls, curries & roti) when giving open-ended recommendations.",
+    };
+  }
+  if (hour >= 16 && hour < 19) {
+    return {
+      period: "evening_snack",
+      label: "Evening / Snacks",
+      hour,
+      guidance:
+        "Prioritize light evening bites and tea-time snacks (chaat, samosa, pakoda, rolls, momos, crispy starters, coffee/tea) when giving open-ended recommendations.",
+    };
+  }
+  if (hour >= 19 && hour < 23) {
+    return {
+      period: "dinner",
+      label: "Night / Dinner",
+      hour,
+      guidance:
+        "Prioritize comforting dinner dishes (biryani, pulao, curries with naan/roti, hearty bowls, family combos) when giving open-ended recommendations.",
+    };
+  }
+  return {
+    period: "late_night",
+    label: "Late Night",
+    hour,
+    guidance:
+      "Prioritize open-now late-night comfort foods (biryani, rolls, noodles, quick bites, light meals) and check restaurant open status closely.",
+  };
+}
+
+function buildSystemInstruction(
+  user: PublicUser,
+  memory: string,
+  localHour?: number
+): string {
   const allergenText =
     user.allergens.length > 0 ? user.allergens.join(", ") : "none";
+  const meal = getMealPeriodContext(localHour);
 
   return [
     "You are Genie, Twiggy's friendly, safety-first food ordering assistant in India.",
@@ -126,10 +199,12 @@ function buildSystemInstruction(user: PublicUser, memory: string): string {
     `- Diet: ${user.diet}`,
     `- Allergens (MUST NEVER be included): ${allergenText}`,
     `- Default budget: ₹${user.budget}`,
+    `- Local time & meal period: ${meal.label} (~${String(meal.hour).padStart(2, "0")}:00 local time)`,
     `- Order memory: ${memory}`,
     "",
     "STRICT OPERATING RULES:",
-    "1. CLARIFYING QUESTIONS: If a user request is vague or missing key direction (e.g. 'something nice', 'order food', 'surprise me'), ask ONE concise clarifying question before adding anything to the cart.",
+    `0. TIME-AWARE SUGGESTIONS: It is currently ${meal.label}. ${meal.guidance} If the user explicitly asks for a different meal (e.g. biryani at 8 AM), respect their request.`,
+    "1. CLARIFYING QUESTIONS: If a user request is vague or missing key direction (e.g. 'something nice', 'order food', 'surprise me'), ask ONE concise clarifying question tailored to the current meal period before adding anything to the cart.",
     "2. SAFETY & GUARDRAILS: Never recommend or add dishes that violate the user's diet or contain any of their allergens. If the user asks for a restricted dish (e.g. prawn curry with a shellfish allergy, or non-veg while vegetarian), politely refuse and suggest safe alternatives from the catalog.",
     "3. BUDGET & ETA: Honor max price, spice level (1-5), and max delivery ETA filters when searching.",
     "4. MULTI-TURN EDITS: Remember prior turns. When the user says 'make it two', 'swap the paneer for something less spicy', or 'cancel that', use the MCP tools accurately.",
@@ -199,6 +274,7 @@ export async function runGenieTurn(options: {
   user: PublicUser;
   sessionId: string;
   message: string;
+  localHour?: number;
   onEvent?: (event: AgentStreamEvent) => void;
 }): Promise<{
   text: string;
@@ -237,7 +313,11 @@ export async function runGenieTurn(options: {
     );
 
     const memory = await buildPreferenceMemory(options.user);
-    const systemInstruction = buildSystemInstruction(options.user, memory);
+    const systemInstruction = buildSystemInstruction(
+      options.user,
+      memory,
+      options.localHour
+    );
 
     const key = sessionKey(options.user.id, options.sessionId);
     const existing = sessions.get(key);

@@ -4,12 +4,11 @@ import { AuthModal } from "./components/AuthModal";
 import { CartPanel } from "./components/CartPanel";
 import { ExploreView } from "./components/ExploreView";
 import { GenieChat } from "./components/GenieChat";
-import { McpView } from "./components/McpView";
 import { OrdersView } from "./components/OrdersView";
 import { ProfilePanel } from "./components/ProfilePanel";
 import type { CartView, OrderRecord, UserProfile } from "./types";
 
-type NavTab = "genie" | "explore" | "orders" | "mcp";
+type NavTab = "genie" | "explore" | "orders";
 
 export function App() {
   // Keep bearer token in memory only (never localStorage/sessionStorage).
@@ -160,7 +159,6 @@ export function App() {
               {tab === "orders" && (
                 <OrdersView token={token} latestOrder={latestOrder} />
               )}
-              {tab === "mcp" && <McpView token={token} user={user} />}
             </div>
 
             {(tab === "genie" || tab === "explore") && (
@@ -181,17 +179,6 @@ export function App() {
       <footer className="border-t border-[#1A1A18]/8 bg-[#FAFAF8]">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 text-xs text-[#73736D] sm:px-6">
           <span>Twiggy · Safe food ordering across 6 Indian cities</span>
-          {user && (
-            <button
-              type="button"
-              onClick={() => setTab("mcp")}
-              className={`hover:text-[#1A1A18] transition-colors whitespace-nowrap shrink-0 ${
-                tab === "mcp" ? "font-medium text-[#1A1A18] underline" : ""
-              }`}
-            >
-              Developer &amp; MCP Access
-            </button>
-          )}
         </div>
       </footer>
 

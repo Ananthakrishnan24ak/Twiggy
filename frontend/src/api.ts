@@ -219,7 +219,7 @@ export type AgentSSEEvent =
 
 export async function streamGenieChat(
   token: string,
-  payload: { message: string; sessionId: string },
+  payload: { message: string; sessionId: string; localHour?: number },
   onEvent: (event: AgentSSEEvent) => void,
   signal?: AbortSignal
 ): Promise<void> {
