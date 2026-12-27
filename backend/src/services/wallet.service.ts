@@ -46,6 +46,16 @@ function toTxnDTO(row: typeof walletTransactions.$inferSelect): WalletTransactio
   };
 }
 
+export function maskUpiId(raw: string): string {
+  const clean = raw.trim().toLowerCase();
+  const atIndex = clean.indexOf("@");
+  if (atIndex <= 0) return "***";
+  const local = clean.slice(0, atIndex);
+  const handle = clean.slice(atIndex + 1);
+  const visiblePrefix = local.length <= 2 ? local.slice(0, 1) : local.slice(0, 2);
+  return `${visiblePrefix}***@${handle}`;
+}
+
 export function formatFundingSource(input: {
   method: "UPI" | "CARD";
   upiId?: string;
@@ -54,7 +64,7 @@ export function formatFundingSource(input: {
 }): string {
   if (input.method === "UPI") {
     const clean = input.upiId?.trim().toLowerCase();
-    return clean ? `UPI · ${clean}` : "UPI";
+    return clean ? `UPI · ${maskUpiId(clean)}` : "UPI";
   }
   const brand = (input.cardBrand?.trim() || "Card").slice(0, 20);
   const last4 = input.cardLast4?.trim();

@@ -377,8 +377,8 @@ export function WalletView({
           </button>
 
           <p className="text-[11px] leading-relaxed text-subtle">
-            Simulated wallet demo: card numbers and CVVs stay in your browser
-            and are never stored on the server.
+            Simulated wallet demo: full card numbers and CVVs stay in your
+            browser, and UPI IDs are masked (like na***@okaxis) before saving.
           </p>
         </form>
       </div>
