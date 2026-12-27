@@ -169,7 +169,7 @@ export function App() {
               disabled={!user}
               className="rounded-lg bg-ink px-3.5 py-2 text-xs font-medium text-canvas whitespace-nowrap shrink-0 hover:bg-ink-hover disabled:opacity-40 transition-colors"
             >
-              {user ? `Profile (${cart?.itemCount ?? 0})` : "Sign in"}
+              {user ? "Profile" : "Sign in"}
             </button>
           </div>
         </div>
