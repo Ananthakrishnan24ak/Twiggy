@@ -1,9 +1,11 @@
 import { Router } from "express";
 import { z } from "zod";
 import { requireAuth } from "../lib/auth.js";
+import { getConfiguredGoogleClientId } from "../lib/googleAuth.js";
 import {
   createEvalUserToken,
   login,
+  loginWithGoogle,
   logout,
   signup,
   updateProfile,
@@ -63,6 +65,28 @@ authRouter.post("/auth/login", async (req, res, next) => {
   try {
     const parsed = loginSchema.parse(req.body);
     const result = await login(parsed.email, parsed.password);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+const googleAuthSchema = z.object({
+  credential: z.string().min(20).max(4096),
+});
+
+authRouter.get("/auth/google/config", (_req, res) => {
+  const clientId = getConfiguredGoogleClientId();
+  res.json({
+    enabled: Boolean(clientId),
+    clientId,
+  });
+});
+
+authRouter.post("/auth/google", async (req, res, next) => {
+  try {
+    const parsed = googleAuthSchema.parse(req.body);
+    const result = await loginWithGoogle(parsed.credential);
     res.json(result);
   } catch (err) {
     next(err);

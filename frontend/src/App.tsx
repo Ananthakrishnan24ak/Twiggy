@@ -178,6 +178,7 @@ export function App() {
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
         {!token || !user ? (
           <AuthModal
+            isDark={isDark}
             onAuthenticated={(nextToken, nextUser) => {
               setToken(nextToken);
               setUser(nextUser);

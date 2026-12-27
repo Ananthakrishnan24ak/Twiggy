@@ -8,10 +8,13 @@ import {
   type UserProfile,
 } from "../types";
 
+import { GoogleSignInButton } from "./GoogleSignInButton";
+
 interface AuthModalProps {
   onAuthenticated: (token: string, user: UserProfile) => void;
   onClose?: () => void;
   dismissible?: boolean;
+  isDark?: boolean;
 }
 
 const EVAL_PRESETS: Array<{
@@ -60,6 +63,7 @@ export function AuthModal({
   onAuthenticated,
   onClose,
   dismissible = false,
+  isDark = false,
 }: AuthModalProps) {
   const [mode, setMode] = useState<"eval" | "login" | "signup">("eval");
   const [loading, setLoading] = useState(false);
@@ -136,6 +140,21 @@ export function AuthModal({
     }
   }
 
+  async function handleGoogleCredential(credential: string) {
+    setError(null);
+    setLoading(true);
+    try {
+      const { token, user } = await api.loginWithGoogle(credential);
+      onAuthenticated(token, user);
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "Google sign-in failed."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]">
       <div className="relative w-full max-w-lg rounded-xl border border-ink/10 bg-surface p-6 shadow-xl">
@@ -157,7 +176,19 @@ export function AuthModal({
           Your diet, allergen, and budget guardrails are tied to your account.
         </p>
 
-        <div className="mt-5 flex items-center gap-1 rounded-lg bg-surface-subtle p-1">
+        <GoogleSignInButton
+          isDark={isDark}
+          disabled={loading}
+          onCredential={(credential) => void handleGoogleCredential(credential)}
+        />
+
+        <div className="my-4 flex items-center gap-3 text-[11px] text-subtle">
+          <div className="h-px flex-1 bg-ink/10" />
+          <span>or continue with</span>
+          <div className="h-px flex-1 bg-ink/10" />
+        </div>
+
+        <div className="flex items-center gap-1 rounded-lg bg-surface-subtle p-1">
           {(
             [
               ["eval", "Quick Profile"],

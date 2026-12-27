@@ -12,6 +12,7 @@ import {
 import { normalizeAllergens } from "../lib/allergens.js";
 import { resolveCityCenter, SUPPORTED_CITIES } from "../lib/cities.js";
 import { AppError } from "../lib/errors.js";
+import { verifyGoogleIdToken } from "../lib/googleAuth.js";
 
 const NORMAL_TOKEN_DAYS = 30;
 const EVAL_TOKEN_HOURS = 24;
@@ -233,4 +234,54 @@ export async function createEvalUserToken(
   const token = await issueToken(evalUser.id, expiresAt);
 
   return { token };
+}
+
+export async function loginWithGoogle(
+  credential: string
+): Promise<{ user: PublicUser; token: string; isNewUser: boolean }> {
+  const googleUser = await verifyGoogleIdToken(credential);
+
+  const [existing] = await db
+    .select()
+    .from(users)
+    .where(eq(users.email, googleUser.email))
+    .limit(1);
+
+  if (existing) {
+    const expiresAt = new Date(
+      Date.now() + NORMAL_TOKEN_DAYS * 24 * 60 * 60 * 1000
+    );
+    const token = await issueToken(existing.id, expiresAt);
+    return { user: toPublicUser(existing), token, isNewUser: false };
+  }
+
+  const cityCenter = resolveCityCenter("Bengaluru")!;
+  // Assign an unguessable password hash so password login cannot access Google-only accounts.
+  const randomPasswordHash = await bcrypt.hash(
+    crypto.randomBytes(32).toString("hex"),
+    10
+  );
+
+  const [created] = await db
+    .insert(users)
+    .values({
+      name: googleUser.name,
+      email: googleUser.email,
+      passwordHash: randomPasswordHash,
+      city: cityCenter.name,
+      address: cityCenter.defaultAddress,
+      lat: cityCenter.lat,
+      lng: cityCenter.lng,
+      diet: "veg",
+      allergens: [],
+      budget: 500,
+    })
+    .returning();
+
+  const expiresAt = new Date(
+    Date.now() + NORMAL_TOKEN_DAYS * 24 * 60 * 60 * 1000
+  );
+  const token = await issueToken(created.id, expiresAt);
+
+  return { user: toPublicUser(created), token, isNewUser: true };
 }
