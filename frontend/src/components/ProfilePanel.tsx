@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { LogOut, Wallet, X } from "lucide-react";
+import { LocateFixed, LogOut, MapPin, Wallet, X } from "lucide-react";
 import { api, ApiError } from "../api";
 import { formatRupees } from "../payment";
 import {
@@ -19,6 +19,87 @@ interface ProfilePanelProps {
   onClose: () => void;
 }
 
+function matchSupportedCity(text: string): string | null {
+  const lower = text.toLowerCase();
+  if (lower.includes("bengaluru") || lower.includes("bangalore")) {
+    return "Bengaluru";
+  }
+  if (lower.includes("mumbai") || lower.includes("bombay")) {
+    return "Mumbai";
+  }
+  if (lower.includes("delhi")) {
+    return "Delhi";
+  }
+  if (lower.includes("hyderabad")) {
+    return "Hyderabad";
+  }
+  if (lower.includes("chennai") || lower.includes("madras")) {
+    return "Chennai";
+  }
+  if (lower.includes("pune")) {
+    return "Pune";
+  }
+  return null;
+}
+
+async function reverseGeocode(lat: number, lng: number): Promise<string> {
+  // Prefer Google Maps Geocoder when already loaded on the page.
+  const mapsGlobal = (
+    window as unknown as {
+      google?: {
+        maps?: {
+          Geocoder?: new () => {
+            geocode: (
+              req: { location: { lat: number; lng: number } },
+              cb: (
+                results: Array<{ formatted_address?: string }> | null,
+                status: string
+              ) => void
+            ) => void;
+          };
+        };
+      };
+    }
+  ).google;
+
+  if (mapsGlobal?.maps?.Geocoder) {
+    try {
+      const formatted = await new Promise<string | null>((resolve) => {
+        const geocoder = new mapsGlobal.maps!.Geocoder!();
+        geocoder.geocode({ location: { lat, lng } }, (results, status) => {
+          if (status === "OK" && results && results[0]?.formatted_address) {
+            resolve(results[0].formatted_address);
+          } else {
+            resolve(null);
+          }
+        });
+      });
+      if (formatted) return formatted;
+    } catch {
+      // Fall through to Nominatim
+    }
+  }
+
+  // Fallback to OpenStreetMap Nominatim reverse geocoding (no key required).
+  try {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(String(lng))}`,
+      {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(6000),
+      }
+    );
+    if (res.ok) {
+      const data = (await res.json()) as { display_name?: string };
+      if (data.display_name) return data.display_name;
+    }
+  } catch {
+    // Fall through to formatted coordinates
+  }
+
+  return `Current location (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
+}
+
 export function ProfilePanel({
   token,
   user,
@@ -31,6 +112,12 @@ export function ProfilePanel({
   const [name, setName] = useState(user.name);
   const [city, setCity] = useState(user.city);
   const [address, setAddress] = useState(user.address);
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(
+    null
+  );
+  const [addressMode, setAddressMode] = useState<"manual" | "device">("manual");
+  const [locating, setLocating] = useState(false);
+  const [locationHint, setLocationHint] = useState<string | null>(null);
   const [diet, setDiet] = useState<DietType>(user.diet);
   const [allergens, setAllergens] = useState<string[]>(user.allergens);
   const [budget, setBudget] = useState(user.budget);
@@ -44,6 +131,62 @@ export function ProfilePanel({
     );
   }
 
+  function handleUseDeviceLocation() {
+    setError(null);
+    setStatus(null);
+    setLocationHint(null);
+
+    if (!("geolocation" in navigator)) {
+      setError("Your browser does not support device location.");
+      return;
+    }
+
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const lat = position.coords.latitude;
+        const lng = position.coords.longitude;
+        setCoords({ lat, lng });
+
+        void reverseGeocode(lat, lng)
+          .then((resolvedAddress) => {
+            setAddress(resolvedAddress);
+            const matchedCity = matchSupportedCity(resolvedAddress);
+            if (matchedCity) {
+              setCity(matchedCity);
+              setLocationHint(
+                `Location detected (${lat.toFixed(4)}, ${lng.toFixed(4)}) · city set to ${matchedCity}.`
+              );
+            } else {
+              setLocationHint(
+                `Location detected (${lat.toFixed(4)}, ${lng.toFixed(4)}). Click Save changes to apply.`
+              );
+            }
+          })
+          .finally(() => {
+            setLocating(false);
+          });
+      },
+      (geoErr) => {
+        setLocating(false);
+        if (geoErr.code === geoErr.PERMISSION_DENIED) {
+          setError(
+            "Location permission was denied. Allow location access in your browser or enter your address manually."
+          );
+        } else if (geoErr.code === geoErr.TIMEOUT) {
+          setError(
+            "Could not detect your location in time. Please try again or enter your address manually."
+          );
+        } else {
+          setError(
+            "Could not get your device location. Please enter your address manually."
+          );
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  }
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -54,6 +197,7 @@ export function ProfilePanel({
         name,
         city,
         address,
+        ...(coords ? { lat: coords.lat, lng: coords.lng } : {}),
         diet,
         allergens,
         budget: Number(budget) || 500,
@@ -71,7 +215,7 @@ export function ProfilePanel({
     <div className="fixed inset-0 z-50 flex items-center justify-end bg-black/45 backdrop-blur-[1px]">
       <div className="flex h-full w-full max-w-md flex-col border-l border-ink/10 bg-surface shadow-xl">
         <div className="flex items-center justify-between border-b border-ink/10 px-6 py-4">
-          <h2 className="text-lg font-semibold text-ink">Safety profile</h2>
+          <h2 className="text-lg font-semibold text-ink">Profile</h2>
           <button
             type="button"
             onClick={onClose}
@@ -86,7 +230,10 @@ export function ProfilePanel({
           onSubmit={handleSave}
           className="flex-1 space-y-4 overflow-y-auto px-6 py-5"
         >
-          <p className="text-xs text-muted">{user.email}</p>
+          <div>
+            <p className="text-sm font-semibold text-ink">{user.name}</p>
+            <p className="text-xs text-muted">{user.email}</p>
+          </div>
 
           <div className="flex items-center justify-between rounded-lg bg-canvas px-3.5 py-2.5">
             <div className="flex items-center gap-2.5">
@@ -135,7 +282,11 @@ export function ProfilePanel({
               </label>
               <select
                 value={city}
-                onChange={(e) => setCity(e.target.value)}
+                onChange={(e) => {
+                  setCity(e.target.value);
+                  setCoords(null);
+                  setLocationHint(null);
+                }}
                 className="mt-1 w-full rounded-lg border border-ink/15 bg-canvas px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
               >
                 {SUPPORTED_CITIES.map((c) => (
@@ -160,15 +311,72 @@ export function ProfilePanel({
             </div>
           </div>
 
-          <div>
+          <div className="space-y-2">
             <label className="block text-xs font-medium text-muted">
               Delivery address
             </label>
+
+            <div className="grid grid-cols-2 gap-1 rounded-lg bg-surface-subtle p-1">
+              <button
+                type="button"
+                onClick={() => setAddressMode("manual")}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                  addressMode === "manual"
+                    ? "bg-surface text-ink shadow-xs"
+                    : "text-muted hover:text-ink"
+                }`}
+              >
+                <MapPin className="h-3.5 w-3.5" />
+                Enter address
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAddressMode("device");
+                  handleUseDeviceLocation();
+                }}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                  addressMode === "device"
+                    ? "bg-surface text-ink shadow-xs"
+                    : "text-muted hover:text-ink"
+                }`}
+              >
+                <LocateFixed className="h-3.5 w-3.5" />
+                Device location
+              </button>
+            </div>
+
+            {addressMode === "device" && (
+              <div className="flex items-center justify-between gap-2 rounded-lg bg-canvas px-3 py-2">
+                <p className="text-[11px] text-muted">
+                  {locating
+                    ? "Detecting your current location…"
+                    : locationHint ??
+                      "Use GPS to fill your delivery address automatically."}
+                </p>
+                <button
+                  type="button"
+                  disabled={locating}
+                  onClick={handleUseDeviceLocation}
+                  className="shrink-0 text-xs font-medium text-accent hover:underline disabled:opacity-50 whitespace-nowrap"
+                >
+                  {locating ? "Locating…" : "Refresh"}
+                </button>
+              </div>
+            )}
+
             <input
               required
               value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-ink/15 bg-canvas px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+              onChange={(e) => {
+                setAddress(e.target.value);
+                if (addressMode === "device") {
+                  setCoords(null);
+                  setLocationHint(null);
+                }
+              }}
+              placeholder="House / street / landmark"
+              className="w-full rounded-lg border border-ink/15 bg-canvas px-3 py-2 text-sm text-ink placeholder:text-subtle focus:border-accent focus:outline-none"
             />
           </div>
 

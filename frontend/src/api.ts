@@ -120,6 +120,8 @@ export const api = {
       name: string;
       city: string;
       address: string;
+      lat: number;
+      lng: number;
       diet: DietType;
       allergens: string[];
       budget: number;
