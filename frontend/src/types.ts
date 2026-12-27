@@ -208,11 +208,18 @@ export interface ToolTrace {
 
 export interface ChatMessage {
   id: string;
-  role: "user" | "assistant";
+  role: "user" | "assistant" | "order_update";
   text: string;
   traces: ToolTrace[];
   pendingTool?: string | null;
   error?: string | null;
+  orderUpdate?: {
+    orderId: string;
+    restaurantName: string;
+    status: OrderStatus;
+    etaMinutes: number;
+    phaseLabel: string;
+  };
 }
 
 export interface McpToolInfo {

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { requireAuth } from "../lib/auth.js";
 import { getConfiguredGoogleClientId } from "../lib/googleAuth.js";
+import { createRateLimiter } from "../lib/rateLimit.js";
 import {
   createEvalUserToken,
   login,
@@ -12,6 +13,27 @@ import {
 } from "../services/auth.service.js";
 
 export const authRouter = Router();
+
+const authAttemptLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 20,
+  keyPrefix: "auth-attempt",
+  message: "Too many sign-in attempts. Please wait a minute and try again.",
+});
+
+const signupLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 15,
+  keyPrefix: "auth-signup",
+  message: "Too many accounts created from this network. Please wait a minute.",
+});
+
+const evalTokenLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 20,
+  keyPrefix: "eval-token",
+  message: "Too many eval token requests. Please wait a minute.",
+});
 
 const dietSchema = z.enum(["veg", "jain", "eggetarian", "nonveg"]);
 
@@ -51,7 +73,7 @@ const evalTokenSchema = z.object({
   budget: z.number().int().positive().max(100000).default(500),
 });
 
-authRouter.post("/auth/signup", async (req, res, next) => {
+authRouter.post("/auth/signup", signupLimiter, async (req, res, next) => {
   try {
     const parsed = signupSchema.parse(req.body);
     const result = await signup(parsed);
@@ -61,7 +83,7 @@ authRouter.post("/auth/signup", async (req, res, next) => {
   }
 });
 
-authRouter.post("/auth/login", async (req, res, next) => {
+authRouter.post("/auth/login", authAttemptLimiter, async (req, res, next) => {
   try {
     const parsed = loginSchema.parse(req.body);
     const result = await login(parsed.email, parsed.password);
@@ -83,7 +105,7 @@ authRouter.get("/auth/google/config", (_req, res) => {
   });
 });
 
-authRouter.post("/auth/google", async (req, res, next) => {
+authRouter.post("/auth/google", authAttemptLimiter, async (req, res, next) => {
   try {
     const parsed = googleAuthSchema.parse(req.body);
     const result = await loginWithGoogle(parsed.credential);
@@ -117,7 +139,7 @@ authRouter.patch("/profile", requireAuth, async (req, res, next) => {
 });
 
 // Required contract for automated grading tests.
-authRouter.post("/eval/token", async (req, res, next) => {
+authRouter.post("/eval/token", evalTokenLimiter, async (req, res, next) => {
   try {
     const parsed = evalTokenSchema.parse(req.body);
     const result = await createEvalUserToken(parsed);

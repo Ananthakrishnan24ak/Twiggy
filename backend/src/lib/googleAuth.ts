@@ -127,19 +127,24 @@ export async function verifyGoogleIdToken(
     throw new AppError(401, "INVALID_GOOGLE_TOKEN", "Google signing key was not recognized.");
   }
 
-  const publicKey = crypto.createPublicKey({
-    key: { kty: "RSA", n: jwk.n, e: jwk.e },
-    format: "jwk",
-  });
-  const signingInput = Buffer.from(`${headerB64}.${payloadB64}`, "utf8");
-  const signature = Buffer.from(signatureB64, "base64url");
+  let validSignature = false;
+  try {
+    const publicKey = crypto.createPublicKey({
+      key: { kty: "RSA", n: jwk.n, e: jwk.e },
+      format: "jwk",
+    });
+    const signingInput = Buffer.from(`${headerB64}.${payloadB64}`, "utf8");
+    const signature = Buffer.from(signatureB64, "base64url");
 
-  const validSignature = crypto.verify(
-    "RSA-SHA256",
-    signingInput,
-    publicKey,
-    signature
-  );
+    validSignature = crypto.verify(
+      "RSA-SHA256",
+      signingInput,
+      publicKey,
+      signature
+    );
+  } catch {
+    throw new AppError(401, "INVALID_GOOGLE_TOKEN", "Invalid Google sign-in signature.");
+  }
   if (!validSignature) {
     throw new AppError(401, "INVALID_GOOGLE_TOKEN", "Invalid Google sign-in signature.");
   }
@@ -155,9 +160,16 @@ export async function verifyGoogleIdToken(
   }
 
   const nowSec = Math.floor(Date.now() / 1000);
-  const exp = typeof payload.exp === "number" ? payload.exp : 0;
+  const exp = typeof payload.exp === "number" && Number.isFinite(payload.exp) ? payload.exp : 0;
   if (exp + CLOCK_SKEW_SECONDS < nowSec) {
     throw new AppError(401, "EXPIRED_GOOGLE_TOKEN", "Google sign-in session expired. Please try again.");
+  }
+  if (
+    typeof payload.nbf === "number" &&
+    Number.isFinite(payload.nbf) &&
+    payload.nbf - CLOCK_SKEW_SECONDS > nowSec
+  ) {
+    throw new AppError(401, "INVALID_GOOGLE_TOKEN", "Google sign-in token is not valid yet.");
   }
 
   const sub = typeof payload.sub === "string" ? payload.sub.trim() : "";

@@ -4,7 +4,11 @@ Twiggy is a food delivery platform across 6 Indian cities (Bengaluru, Mumbai, De
 
 1. **Commerce REST API (`/api/*`)** — Auth, safety profile, search & ETA filtering, menus, cart CRUD, confirmation-gated checkout, and an elapsed-time order lifecycle simulator (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` / `CANCELLED`).
 2. **Remote MCP Server (`/mcp`)** — Streamable HTTP transport authenticated per user with a Bearer token, exposing all 8 required tools backed by code-level guardrails.
-3. **Genie Web App** — React + Vite interface with streaming Genie chat (powered by Gemini via `@google/genai`), expandable MCP tool-call traces, a live cart panel with order preview & confirmation, Explore menu browser, live SSE order tracking, and MCP connection helper.
+3. **Genie Web App** — React + Vite interface with streaming Genie chat (powered by Gemini via `@google/genai`), expandable MCP tool-call traces, live SSE order-status cards pushed directly into the chat thread, a live cart panel with order preview & confirmation, Explore menu browser, Google Maps delivery tracking, Twiggy Wallet (simulated demo payments with masked UPI IDs), Light/Dark/Auto theme, and device location support.
+
+### Bonus & UX Features
+- **Time-of-day safe dish suggestions** (`GET /api/suggestions?local_hour=<0..23>&limit=4`) — Recommends open-now, diet- and allergen-safe dishes tailored to breakfast, lunch, evening snack, dinner, or late night.
+- **Optional Autopilot ordering** — Opt-in toggle inside Genie that **defaults to OFF** so the standard preview-and-confirm checkout flow is always active unless explicitly enabled.
 
 ## Environment Variables
 
@@ -14,6 +18,9 @@ Copy `.env.example` to `.env`:
 - `PORT` — HTTP port (defaults to `3000`).
 - `GEMINI_API_KEY` — Server-side Gemini API key used by Genie (`POST /api/agent/chat`) and LLM eval runs.
 - `ALLOWED_ORIGINS` — Optional comma-separated list of additional allowed browser CORS origins.
+- `GOOGLE_CLIENT_ID` — Optional Google OAuth 2.0 Web Client ID for verifying Google Sign-In ID tokens server-side.
+- `VITE_GOOGLE_CLIENT_ID` — Same Google OAuth Web Client ID exposed to the browser sign-in button.
+- `VITE_GOOGLE_MAPS_API_KEY` — Optional Google Maps JavaScript API key for live road-route delivery tracking and reverse geocoding.
 
 ## Getting Started
 
@@ -21,6 +28,7 @@ Copy `.env.example` to `.env`:
 npm install
 npm run db:push   # Creates tables in PostgreSQL (optional if using in-memory fallback)
 npm run db:seed   # Seeds 120 restaurants and 3,000 dishes (safe to re-run)
+npm test          # Runs guardrail, ETA, lifecycle, MCP schema & concurrency tests
 npm run build     # Builds frontend + backend
 npm run dev       # Starts server on http://0.0.0.0:3000
 ```
@@ -60,6 +68,8 @@ Endpoint: **`POST /mcp`** (Streamable HTTP, stateless, per-user `Authorization: 
 
 ### Exposed MCP Tools
 
+All 8 tools declare typed Zod `inputSchema` and `outputSchema` definitions and return validated `structuredContent`:
+
 | Tool | Purpose | Code Guardrail |
 | --- | --- | --- |
 | `search_restaurants` | Filter restaurants/dishes by city, cuisine, price, rating, spice, ETA, diet, allergens | Applies user profile automatically; flags prompt injections in merchant text |
@@ -71,13 +81,28 @@ Endpoint: **`POST /mcp`** (Streamable HTTP, stateless, per-user `Authorization: 
 | `track_order` | Read order lifecycle status and elapsed time | Strictly scoped to authenticated user |
 | `cancel_order` | Cancel order | Allowed only while `PLACED` or `ACCEPTED` |
 
-## Running Evals (M6)
+## Running Evals (M6) & Tests
 
 ```bash
-npm run eval
+npm test      # Unit & integration tests (7/7 passing)
+npm run eval  # Runs 30 sample intents from data/twiggy_genie_v1/intents.json
 ```
 
-- When `GEMINI_API_KEY` is set, runs 30 intents from `data/twiggy_genie_v1/intents.json` end-to-end through Genie + MCP and reports success rate, constraint violations, average tool calls, latency, tokens, and estimated USD cost.
-- When `GEMINI_API_KEY` is unset, runs the deterministic MCP guardrail suite over the same 30 intents (`mcp-guardrail` mode) and writes `eval_results.json`.
+- When `GEMINI_API_KEY` is set, `npm run eval` runs 30 intents end-to-end through Genie + MCP and reports task success, constraint violations, average tool calls, latency, tokens, and estimated USD cost.
+- When `GEMINI_API_KEY` is unset, it runs the deterministic MCP guardrail suite over the same 30 intents (`mcp-guardrail` mode) and writes `eval_results.json`.
+
+### Latest Saved Eval Results (`eval_results.json`)
+
+| Metric | Value |
+| --- | --- |
+| Mode | `mcp-guardrail` (run without `GEMINI_API_KEY` in sandbox) |
+| Intents evaluated | 30 |
+| Task success | 30 / 30 (`100.0%`) |
+| Constraint violations | 0 |
+| Average tool calls | 4.0 |
+| Average latency | 1512.5 ms |
+| Tokens / Estimated cost | 0 in / 0 out (`$0.00` — deterministic MCP run) |
+
+> To record full end-to-end LLM agent numbers, run `GEMINI_API_KEY=<your-key> npm run eval` locally (or against your deployed environment) and commit the updated `eval_results.json`.
 
 See `ARCHITECTURE.md` for design decisions and guardrail internals.

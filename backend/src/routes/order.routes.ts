@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { requireAuth } from "../lib/auth.js";
+import { createRateLimiter } from "../lib/rateLimit.js";
 import {
   cancelOrder,
   listOrders,
@@ -11,6 +12,14 @@ import {
 } from "../services/order.service.js";
 
 export const orderRouter = Router();
+
+const orderWriteLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 20,
+  keyPrefix: "order-write",
+  preferUserKey: true,
+  message: "Too many order requests. Please wait a moment and try again.",
+});
 
 // Every order route requires authentication.
 orderRouter.use("/orders", requireAuth);
@@ -40,7 +49,7 @@ orderRouter.post("/orders/preview", async (req, res, next) => {
   }
 });
 
-orderRouter.post("/orders", async (req, res, next) => {
+orderRouter.post("/orders", orderWriteLimiter, async (req, res, next) => {
   try {
     const parsed = placeOrderSchema.parse(req.body);
     const order = await placeOrder(
@@ -66,7 +75,7 @@ const autopilotOrderSchema = z.object({
   paymentMethod: z.enum(["WALLET", "UPI", "CARD"]).optional(),
 });
 
-orderRouter.post("/orders/autopilot", async (req, res, next) => {
+orderRouter.post("/orders/autopilot", orderWriteLimiter, async (req, res, next) => {
   try {
     const parsed = autopilotOrderSchema.parse(req.body);
     const order = await placeAutopilotOrder(req.user!, parsed);

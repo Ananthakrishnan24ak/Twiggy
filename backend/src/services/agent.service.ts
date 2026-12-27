@@ -9,6 +9,7 @@ import { viewCart } from "./cart.service.js";
 const GENIE_MODEL = "gemini-helium";
 const MAX_TOOL_ROUNDS = 8;
 const MAX_SESSION_STEPS = 80;
+const MAX_SESSIONS = 500;
 const SESSION_TTL_MS = 60 * 60 * 1000;
 
 export interface AgentToolTrace {
@@ -57,6 +58,11 @@ function pruneExpiredSessions(): void {
     if (state.updatedAt < cutoff) {
       sessions.delete(key);
     }
+  }
+  while (sessions.size >= MAX_SESSIONS) {
+    const oldestKey = sessions.keys().next().value;
+    if (!oldestKey) break;
+    sessions.delete(oldestKey);
   }
 }
 

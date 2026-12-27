@@ -26,33 +26,56 @@ const hasFrontendBuild = fs.existsSync(path.join(frontendDistDir, "index.html"))
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
+
+// Baseline HTTP security headers (intentionally omit X-Frame-Options so iframe preview works; keep geolocation for self).
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader(
+    "Permissions-Policy",
+    "camera=(), microphone=(), geolocation=(self)"
+  );
+  next();
+});
+
 const configuredOrigins = (process.env.ALLOWED_ORIGINS ?? "")
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean);
 
-// Restrict browser CORS to configured origins, same-host, or local dev; allow non-browser MCP clients with no Origin header.
+// Restrict browser CORS to configured origins, exact same-origin host, or local dev; allow non-browser MCP clients with no Origin header.
 app.use(
-  cors({
-    origin(origin, callback) {
-      if (!origin) return callback(null, true);
-      if (configuredOrigins.includes(origin)) return callback(null, true);
+  cors((req, callback) => {
+    const origin = req.headers.origin;
+    const host = req.headers.host;
+
+    let allow = false;
+    if (!origin) {
+      allow = true;
+    } else if (configuredOrigins.includes(origin)) {
+      allow = true;
+    } else {
       try {
         const parsed = new URL(origin);
         if (
           parsed.hostname === "localhost" ||
           parsed.hostname === "127.0.0.1" ||
-          parsed.hostname.endsWith(".run.app")
+          (host && parsed.host.toLowerCase() === host.toLowerCase())
         ) {
-          return callback(null, true);
+          allow = true;
         }
       } catch {
-        return callback(null, false);
+        allow = false;
       }
-      return callback(null, false);
-    },
-    allowedHeaders: ["Content-Type", "Authorization", "Mcp-Session-Id"],
-    exposedHeaders: ["Mcp-Session-Id"],
+    }
+
+    callback(null, {
+      origin: allow,
+      allowedHeaders: ["Content-Type", "Authorization", "Mcp-Session-Id"],
+      exposedHeaders: ["Mcp-Session-Id"],
+    });
   })
 );
 
@@ -75,7 +98,7 @@ app.get("/api/health", async (_req, res) => {
     res.status(500).json({
       status: "error",
       database: "disconnected",
-      message: err instanceof Error ? err.message : "Unknown database error",
+      message: "Database is currently unavailable.",
     });
   }
 });

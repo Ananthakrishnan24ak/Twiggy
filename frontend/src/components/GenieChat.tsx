@@ -2,13 +2,14 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
+  PackageCheck,
   RotateCcw,
   Send,
   ShoppingBag,
   Sparkles,
   Zap,
 } from "lucide-react";
-import { api, ApiError, streamGenieChat } from "../api";
+import { api, ApiError, streamGenieChat, streamOrderUpdates } from "../api";
 import { formatRupees } from "../payment";
 import type {
   CartView,
@@ -337,6 +338,8 @@ export function GenieChat({
   const [busyDishId, setBusyDishId] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const orderStreamsRef = useRef<Map<string, AbortController>>(new Map());
+  const orderLastStatusRef = useRef<Map<string, string>>(new Map());
 
   useEffect(() => {
     try {
@@ -377,8 +380,89 @@ export function GenieChat({
   }, [messages]);
 
   useEffect(() => {
-    return () => abortRef.current?.abort();
+    const streams = orderStreamsRef.current;
+    return () => {
+      abortRef.current?.abort();
+      for (const ctrl of streams.values()) {
+        ctrl.abort();
+      }
+      streams.clear();
+    };
   }, []);
+
+  function startOrderChatStream(order: OrderRecord) {
+    const orderId = order.id;
+    const prevStatus = orderLastStatusRef.current.get(orderId);
+    if (prevStatus !== order.status) {
+      orderLastStatusRef.current.set(orderId, order.status);
+      const label = order.tracking?.phaseLabel || order.status.replace(/_/g, " ");
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `order-${orderId}-${order.status}-${Date.now()}`,
+          role: "order_update",
+          text: `${order.restaurantName} · ${label}`,
+          traces: [],
+          orderUpdate: {
+            orderId,
+            restaurantName: order.restaurantName,
+            status: order.status,
+            etaMinutes: order.tracking?.adjustedEtaMinutes ?? order.etaMinutes,
+            phaseLabel: label,
+          },
+        },
+      ]);
+    }
+
+    if (order.status === "DELIVERED" || order.status === "CANCELLED") {
+      orderStreamsRef.current.get(orderId)?.abort();
+      orderStreamsRef.current.delete(orderId);
+      return;
+    }
+
+    if (orderStreamsRef.current.has(orderId)) return;
+
+    const ctrl = new AbortController();
+    orderStreamsRef.current.set(orderId, ctrl);
+    void streamOrderUpdates(
+      token,
+      orderId,
+      (latest) => {
+        onOrderUpdated(latest);
+        const last = orderLastStatusRef.current.get(orderId);
+        if (last !== latest.status) {
+          orderLastStatusRef.current.set(orderId, latest.status);
+          const phase =
+            latest.tracking?.phaseLabel || latest.status.replace(/_/g, " ");
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `order-${orderId}-${latest.status}-${Date.now()}`,
+              role: "order_update",
+              text: `${latest.restaurantName} · ${phase}`,
+              traces: [],
+              orderUpdate: {
+                orderId,
+                restaurantName: latest.restaurantName,
+                status: latest.status,
+                etaMinutes:
+                  latest.tracking?.adjustedEtaMinutes ?? latest.etaMinutes,
+                phaseLabel: phase,
+              },
+            },
+          ]);
+        }
+        if (latest.status === "DELIVERED" || latest.status === "CANCELLED") {
+          orderStreamsRef.current.delete(orderId);
+        }
+      },
+      ctrl.signal
+    ).finally(() => {
+      if (orderStreamsRef.current.get(orderId) === ctrl) {
+        orderStreamsRef.current.delete(orderId);
+      }
+    });
+  }
 
   const mealSuggestions = getMealSuggestions(localHour, user.budget);
   const dishCards = suggestionsData?.suggestions ?? [];
@@ -478,6 +562,7 @@ export function GenieChat({
             onCartUpdated(event.cart);
           } else if (event.type === "order_updated") {
             onOrderUpdated(event.order);
+            startOrderChatStream(event.order);
           } else if (event.type === "token") {
             setMessages((prev) =>
               prev.map((m) =>
@@ -529,6 +614,11 @@ export function GenieChat({
 
   async function handleReset() {
     abortRef.current?.abort();
+    for (const ctrl of orderStreamsRef.current.values()) {
+      ctrl.abort();
+    }
+    orderStreamsRef.current.clear();
+    orderLastStatusRef.current.clear();
     await api.clearAgentSession(token, sessionId).catch(() => {});
     setSessionId(crypto.randomUUID());
     setMessages([]);
@@ -722,6 +812,27 @@ export function GenieChat({
               {msg.role === "user" ? (
                 <div className="max-w-[82%] rounded-xl bg-ink px-4 py-2.5 text-sm text-canvas">
                   {msg.text}
+                </div>
+              ) : msg.role === "order_update" && msg.orderUpdate ? (
+                <div className="flex w-full max-w-[92%] items-center gap-3 rounded-lg border border-ink/10 bg-canvas px-3.5 py-2.5 text-xs">
+                  <PackageCheck className="h-4 w-4 shrink-0 text-accent" />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium text-ink">
+                      Order {msg.orderUpdate.orderId} ·{" "}
+                      {msg.orderUpdate.status.replace(/_/g, " ")}
+                    </p>
+                    <p className="truncate text-muted">
+                      {msg.orderUpdate.restaurantName} ·{" "}
+                      {msg.orderUpdate.phaseLabel}
+                    </p>
+                  </div>
+                  <span className="shrink-0 font-mono text-[11px] text-muted tabular-nums">
+                    {msg.orderUpdate.status === "DELIVERED"
+                      ? "Done"
+                      : msg.orderUpdate.status === "CANCELLED"
+                        ? "Refunded"
+                        : `${msg.orderUpdate.etaMinutes} min`}
+                  </span>
                 </div>
               ) : (
                 <div className="w-full max-w-[92%] space-y-2">

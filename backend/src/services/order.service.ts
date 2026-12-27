@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, or } from "drizzle-orm";
 import { db } from "../db/index.js";
 import {
   cartItems,
@@ -7,6 +7,7 @@ import {
   orderItems,
   orders,
   restaurants,
+  users,
   type OrderStatus,
   type PaymentMethod,
 } from "../db/schema.js";
@@ -437,6 +438,29 @@ export async function placeOrder(
       );
     }
 
+    // Pre-check wallet balance before consuming the ticket so insufficient funds do not burn it in in-memory mode.
+    if (paymentMethod === "WALLET") {
+      const [walletRow] = await tx
+        .select({ walletBalance: users.walletBalance })
+        .from(users)
+        .where(eq(users.id, user.id))
+        .limit(1);
+      const currentBalance = walletRow?.walletBalance ?? 0;
+      if (currentBalance < cart.subtotal) {
+        const shortfall = cart.subtotal - currentBalance;
+        throw new AppError(
+          409,
+          "INSUFFICIENT_WALLET_BALANCE",
+          `Insufficient Twiggy Wallet balance (₹${currentBalance} available, ₹${shortfall} short). Add money to your wallet or pick UPI / Card.`,
+          {
+            balance: currentBalance,
+            required: cart.subtotal,
+            shortfall,
+          }
+        );
+      }
+    }
+
     // Atomically mark confirmation ticket as used (prevents double-submit race conditions).
     const usedRows = await tx
       .update(orderConfirmations)
@@ -512,7 +536,7 @@ async function syncOrderStatusIfChanged(
     await db
       .update(orders)
       .set({ status: simulated })
-      .where(eq(orders.id, orderRow.id));
+      .where(and(eq(orders.id, orderRow.id), ne(orders.status, "CANCELLED")));
   }
   return simulated;
 }
@@ -705,21 +729,37 @@ export async function cancelOrder(user: PublicUser, orderId: string) {
   }
 
   await db.transaction(async (tx) => {
-    await tx
+    // Atomic compare-and-swap ensures only one concurrent cancel can transition and trigger a refund.
+    const transitioned = await tx
       .update(orders)
       .set({
         status: "CANCELLED",
         paymentStatus: "REFUNDED",
         cancelledAt: new Date(),
       })
-      .where(eq(orders.id, row.order.id));
+      .where(
+        and(
+          eq(orders.id, row.order.id),
+          eq(orders.userId, user.id),
+          or(eq(orders.status, "PLACED"), eq(orders.status, "ACCEPTED"))
+        )
+      )
+      .returning();
 
-    if (row.order.paymentMethod === "WALLET") {
+    if (transitioned.length === 0) {
+      throw new AppError(
+        409,
+        "ALREADY_CANCELLED",
+        `Order "${row.order.id}" was already cancelled or can no longer be cancelled.`
+      );
+    }
+
+    if (transitioned[0].paymentMethod === "WALLET") {
       await refundWalletTx(
         tx,
         user.id,
-        row.order.totalAmount,
-        row.order.id,
+        transitioned[0].totalAmount,
+        transitioned[0].id,
         row.restaurantName
       );
     }
